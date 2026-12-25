@@ -2,7 +2,7 @@
 // in code, no external assets), shader water/sky, billboard clouds and a
 // compact custom bloom post pass. Rendering only; no game state lives here.
 import * as THREE from 'three';
-import { hash2, terrainHeight, WORLD } from './config.js?v=3.1.0';
+import { hash2, terrainHeight, WORLD } from './config.js?v=3.2.0';
 
 // Shared shader clock (wind sway, water, clouds). Updated once per frame.
 export const gfxTime = { value: 0 };

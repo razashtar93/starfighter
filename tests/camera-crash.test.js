@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {
   CHASE, wrapAngle, deadzoneAngleStep, headingBasis,
   createChaseCamera, snapChaseCamera, chaseCameraStep,
-} from '../src/camera.js?v=3.1.0';
+} from '../src/camera.js?v=3.2.0';
 import {
   createSim, stepSim, jumpToPhase, terrainImpact, surfaceHeight,
-} from '../src/sim.js?v=3.1.0';
+} from '../src/sim.js?v=3.2.0';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 function run(sim, input, seconds) {
@@ -30,13 +30,13 @@ test('camera heading lags ship heading in a turn; frame rotates gradually', () =
   const cam = snapChaseCamera(createChaseCamera(), player);
   // Ship yaws right at full rate for 0.5s; camera must lag well behind.
   for (let i = 0; i < 30; i++) {
-    player.yaw -= 1.15 / 60;
+    player.yaw -= 0.88 / 60; // calibrated yawRate
     player.x += Math.sin(-player.yaw) * 1.4;
     player.z -= Math.cos(player.yaw) * 1.4;
     chaseCameraStep(cam, player, 1 / 60);
   }
   const lag = Math.abs(wrapAngle(player.yaw - cam.yaw));
-  assert.ok(lag > 0.01 && lag < 0.16, `small feel lag only (lag=${lag})`);
+  assert.ok(lag > 0.05 && lag < 0.22, `reference lag 5-12deg only (lag=${lag})`);
   assert.ok(Math.abs(cam.yaw) > 0.05, 'frame does follow, just gradually');
   assert.ok(Math.abs(cam.yaw) < Math.abs(player.yaw), 'frame never snaps to ship heading');
 });
@@ -126,8 +126,8 @@ test('crash: swept segment cannot tunnel through a peak in one step', () => {
 test('crash: diving into the sea is fatal; gentle scrape only damages', () => {
   const sea = createSim();
   jumpToPhase(sea, 2);
-  Object.assign(sea.player, { x: -1200, z: -1200, y: 70, pitch: -1.1, yaw: 0, throttle: 1, speed: 120 });
-  run(sea, idle, 1.5);
+  Object.assign(sea.player, { x: -1200, z: -1200, y: 70, pitch: -0.96, yaw: 0, throttle: 1, speed: 120 });
+  run(sea, { ...idle, steerY: -1 }, 1.5); // held dive (released stick auto-levels)
   assert.equal(sea.over, 'defeat');
   assert.equal(sea.defeatReason, 'crash');
 

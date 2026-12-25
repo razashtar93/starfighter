@@ -207,6 +207,6 @@ test('portrait layout: radar off the ship, wider portrait camera', () => {
   assert.ok(radar.includes('left: calc(var(--sal)'), 'portrait radar anchored left, off the ship');
   assert.ok(radar.includes('transform: none'), 'portrait radar not centered');
   const world = read('../src/world.js');
-  assert.ok(world.includes('back: portrait ? 68 : 46'), 'portrait camera farther back (ship smaller)');
-  assert.ok(world.includes('portrait ? 76 + p.throttle * 5'), 'portrait FOV widened');
+  assert.ok(world.includes('back: portrait ? 68 : 30'), 'portrait camera farther back (ship smaller)');
+  assert.ok(world.includes('portrait ? 80 + p.throttle * 4'), 'portrait FOV widened');
 });

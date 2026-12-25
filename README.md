@@ -1,7 +1,7 @@
 # Starfighter: Guardians of Verdania 🚀
 
 A third-person 3D fighter-spaceship game for the phone browser, with a
-story told in chapters. **Version 3.1.0.**
+story told in chapters. **Version 3.2.0.**
 
 **The story.** Humanity spread across the galaxy; its forces are
 color-coded — the **Blue Watch** guards the colonies, Green is the galactic
@@ -31,8 +31,8 @@ lasers, ball overcharge, shield, engine/Arrowheads), persisted locally.
 down) → 3. Heart of the Fields (shielded siphon tower + crescent cruiser)
 → 4. Return to Orbit → 5. The Devourer (organic mothership boss).
 
-**Version 3.1.0** — shown small in the bottom-left corner of the menu, and
-used as the cache-bust (`?v=3.1.0`) on the entry script, vendor bundles,
+**Version 3.2.0** — shown small in the bottom-left corner of the menu, and
+used as the cache-bust (`?v=3.2.0`) on the entry script, vendor bundles,
 every relative module import and every model/texture URL. A test fails if
 any of these disagree. To bump: update the label in `index.html`,
 `VERSION` in `src/config.js`, and every `?v=` in `index.html`, `src/*.js`
@@ -50,7 +50,7 @@ python3 -m http.server 8000
 
 Then open **http://localhost:8000/** — you should see the
 STARFIGHTER menu with the Blue Arrow orbiting above Verdania, and
-"Version 3.1.0" in the bottom-left corner. (This game lives in its own
+"Version 3.2.0" in the bottom-left corner. (This game lives in its own
 repo, `razashtar93/starfighter`, with `index.html` at the repo root;
 it used to live under `ashtar-blasters/star-fighter/`.)
 
@@ -159,6 +159,10 @@ cancelled touches never stick; pixel ratio capped, scenery instanced.
 - **Effects / explosions / energy ball visuals** — `src/effects.js`.
 - **Camera feel** — deadzone/offset/follow tuning in `src/camera.js`
   (`CHASE`); tests in `tests/camera-crash.test.js`.
+- **Flight calibration** — reference-game targets, before/after table
+  and sources in `CALIBRATION.md`; invariants in
+  `tests/calibration.test.js`. Autopilot playtest: `node qa/autopilot.mjs`
+  (video + telemetry in `qa/autopilot-output/`, gitignored).
 - **Performance / lag** — prewarm steps in `src/world.js` (menu loading
   bar), governor thresholds in `src/perf.js`, tier costs (pixel ratio /
   bloom / shadows) in `world.applyQuality`. Tests in `tests/perf.test.js`.
@@ -255,7 +259,7 @@ Frame times there are SwiftShader (software GL), not phone performance.
 ## Publishing
 
 Static hosting via GitHub Pages from this repo's root:
-`https://razashtar93.github.io/starfighter/?v=3.1.0` (repo
+`https://razashtar93.github.io/starfighter/?v=3.2.0` (repo
 `razashtar93/starfighter`; the `?v=` must match the menu label).
 Publishing needs Raz's approval per push. **Binary assets** (22 `.glb`
 models ≈ 3.4 MB, music `.ogg` ≈ 0.8 MB, 3 texture JPEGs) cannot go through
@@ -265,9 +269,9 @@ one approval card per push batch, so plan for several cards (models first,
 then music/textures, then code), and warn Raz before the first card
 appears. Upload assets before/with the code that references them, enable
 Pages (Settings → Pages → deploy from `main`, root) on first publish, then
-reload the published URL until the menu shows "Version 3.1.0" before
+reload the published URL until the menu shows "Version 3.2.0" before
 asking Raz to test (Pages + phone caches lag).
 
-Version history note: 3.1.0 = own-repo move + telemetry/autopilot
+Version history note: 3.2.0 = own-repo move + telemetry/autopilot
 observability (no gameplay change); 3.0.2 was the last build published
 from the old `ashtar-blasters/star-fighter/` location.

@@ -5,7 +5,7 @@
 // never cares about authoring units. If a model fails to load, the world
 // keeps its procedural fallback for that element.
 import * as THREE from 'three';
-import { GLTFLoader } from '../vendor/GLTFLoader.js?v=3.1.0';
+import { GLTFLoader } from '../vendor/GLTFLoader.js?v=3.2.0';
 
 // Each entry: [primary, fallback] — new v3 models first, lawful v2 model
 // stays as fallback for the player/drone/Gorgak hulls (see ASSETS.md).
@@ -44,7 +44,7 @@ export function loadModels() {
   loadPromise = Promise.all(Object.entries(MODEL_FILES).map(async ([name, urls]) => {
     for (const url of [].concat(urls)) {
     try {
-      const gltf = await loader.loadAsync(url + '?v=3.1.0');
+      const gltf = await loader.loadAsync(url + '?v=3.2.0');
       const scene = gltf.scene;
       scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(scene);

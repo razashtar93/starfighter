@@ -4,8 +4,8 @@
 // ring-buffered: the frame loop allocates nothing here. world.js owns
 // when effects fire; this module owns how they look and step.
 import * as THREE from 'three';
-import { textures } from './gfx.js?v=3.1.0';
-import { glowTexture } from './procedural.js?v=3.1.0';
+import { textures } from './gfx.js?v=3.2.0';
+import { glowTexture } from './procedural.js?v=3.2.0';
 
 export function createFx() {
   // Particles: two shader Points systems (additive sparks/fire + alpha
@@ -246,7 +246,7 @@ export function createFx() {
     const bodyMat = new THREE.MeshStandardMaterial({ color: 0x16283f, metalness: 0.7, roughness: 0.35 });
     const body = new THREE.Mesh(new THREE.ConeGeometry(3.4, 11, 4), bodyMat);
     body.rotation.x = -Math.PI/2; body.scale.set(1.5, 1, 0.42);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 12),
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1.7, 12, 12),
       new THREE.MeshBasicMaterial({ color: 0x7df9ff }));
     eye.position.set(0, 0.9, -1.5);
     const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 4.2, 8),
@@ -255,7 +255,7 @@ export function createFx() {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTexture('rgba(190,242,255,1)', 'rgba(56,189,248,0.55)'),
       blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    glow.scale.set(4.5, 4.5, 1); glow.position.z = 5.6;
+    glow.scale.set(9, 9, 1); glow.position.z = 6.5; glow.material.opacity = 0.95;
     g.add(body, eye, cannon, glow);
     g.userData.proc = [body, eye, cannon];
     return g;

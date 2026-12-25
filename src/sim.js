@@ -1,9 +1,9 @@
 // Pure simulation: GTA-plane flight (always forward; stick up = nose up,
 // left/right = yaw + banking), lasers, energy ball, drones, missions.
 // No DOM, no Three.js — unit-testable in Node. Renderer only reads this.
-import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.1.0';
-import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.1.0';
-export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.1.0';
+import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.2.0';
+import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.0';
+export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.0';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -607,7 +607,7 @@ export function stepSim(sim, input, dt) {
       if (Math.abs(p.pitch) < 0.001) p.pitch = 0;
     }
     const targetRoll = -p.steerX * PLAYER.maxBank; // bank into the turn
-    p.roll += (targetRoll - p.roll) * Math.min(1, dt * 5);
+    p.roll += (targetRoll - p.roll) * Math.min(1, dt * 7); // full bank ~0.3s (CALIBRATION.md)
     if (typeof input.throttle === 'number') p.throttle = clamp(input.throttle, 0, 1);
     if (input.throttleDelta) {
       p.throttle = clamp(p.throttle + input.throttleDelta * PLAYER.throttleRate * dt, 0, 1);

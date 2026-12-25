@@ -4,9 +4,9 @@ import {
   createSim, stepSim, jumpToPhase, continueFreeFlight, damagePlayer,
   currentMission, objectiveTarget, lockedEnemy, forwardOf,
   speedForThrottle, turnRadius, pressBall, releaseBall, droneFormationSlot, damageDrone, applyUpgrade, statsForUpgrades,
-} from '../src/sim.js?v=3.1.0';
+} from '../src/sim.js?v=3.2.0';
 import { PLAYER, WORLD, STORY, UPGRADES, MISSIONS, terrainHeight, biomeAt, LOD, lodLevel }
-  from '../src/config.js?v=3.1.0';
+  from '../src/config.js?v=3.2.0';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 function run(sim, input, seconds) {
@@ -28,7 +28,7 @@ test('flight: GTA plane — always forward, stick up = nose up, right = turn + b
   // Stick up pitches the nose up; down pitches down.
   const sim2 = createSim();
   run(sim2, { ...idle, steerY: 1 }, 0.6);
-  assert.ok(sim2.player.pitch > 0.4, 'pushing up climbs');
+  assert.ok(sim2.player.pitch > 0.32, 'pushing up climbs (46deg/s calibrated pitch)');
   assert.ok(sim2.player.y > 24 + 6, 'ship actually gains altitude');
   run(sim2, { ...idle, steerY: -1 }, 1.2);
   assert.ok(sim2.player.pitch < -0.3, 'pushing down dives');

@@ -1,7 +1,7 @@
 // DOM UI: menu, settings, pause, end screens, HUD, markers and radar.
 // Actions are injected from main.js so this module never imports the engine.
-import { currentMission, objectiveTarget, labelOf } from './sim.js?v=3.1.0';
-import { PLAYER, STORY, UPGRADES } from './config.js?v=3.1.0';
+import { currentMission, objectiveTarget, labelOf } from './sim.js?v=3.2.0';
+import { PLAYER, STORY, UPGRADES } from './config.js?v=3.2.0';
 
 const elCache = new Map();
 const $ = (id) => {
@@ -258,10 +258,27 @@ export function updateHud(sim, world) {
   drawRadar(sim, target);
 }
 
+// De-stack marker labels: labels whose screen boxes overlap get pushed
+// down in 24px steps (pure, exported for tests). Input/output: [{x,y}].
+export function destackMarkers(points, minDx = 150, minDy = 26, step = 28) {
+  const placed = [];
+  return points.map((pt) => {
+    let { x, y } = pt;
+    for (let guard = 0; guard < 12; guard++) {
+      const hit = placed.find((q) => Math.abs(q.x - x) < minDx && Math.abs(q.y - y) < minDy);
+      if (!hit) break;
+      y = hit.y + step;
+    }
+    placed.push({ x, y });
+    return { x, y };
+  });
+}
+
 function updateMarkers(sim, world) {
   const p = sim.player;
   const target = objectiveTarget(sim);
   let idx = 0;
+  const placedPts = [];
   const place = (x, y, z, cls, text, hpFrac) => {
     if (idx >= markerPool.length) return;
     const el = markerPool[idx++];
@@ -277,7 +294,11 @@ function updateMarkers(sim, world) {
     el.className = cls;
     // Keep the whole label on screen (portrait edge markers were cut).
     sx = Math.max(92, Math.min(window.innerWidth - 92, sx));
-    sy = Math.max(96, Math.min(window.innerHeight - 175, sy));
+    sy = Math.max(142, Math.min(window.innerHeight - 175, sy));
+    // De-stack against already-placed labels so clusters stay readable.
+    const [fixed] = destackMarkers([...placedPts, { x: sx, y: sy }]).slice(-1);
+    sx = fixed.x; sy = Math.min(window.innerHeight - 150, fixed.y);
+    placedPts.push({ x: sx, y: sy });
     el.style.left = `${sx}px`;
     el.style.top = `${sy - 34}px`;
     el._mtext.textContent = `${text} ${dist}m`;
@@ -288,12 +309,11 @@ function updateMarkers(sim, world) {
     } else hp.hidden = true;
   };
   if (target) place(target.x, target.y, target.z, 'marker objective', `◆ ${target.label}`, null);
-  for (const e of sim.enemies) {
-    if (!e.alive) continue;
-    if (target && target.enemyId === e.id) {
-      // Objective marker already covers it; still show its HP via enemy marker skip.
-      continue;
-    }
+  // Nearest enemies only: a full swarm of labels is unreadable clutter.
+  const nearest = sim.enemies.filter((e) => e.alive && !(target && target.enemyId === e.id))
+    .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z)
+      - Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z)).slice(0, 5);
+  for (const e of nearest) {
     place(e.x, e.y, e.z, 'marker enemy', labelOf(e.kind), e.hp / e.maxHp);
   }
   for (; idx < markerPool.length; idx++) markerPool[idx].hidden = true;

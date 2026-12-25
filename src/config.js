@@ -1,7 +1,7 @@
 // Starfighter: Guardians of Verdania — content and tuning as data.
 // Player-facing text is English (Raz's choice for this game, 2026-12-24);
 // development material is English too.
-export const VERSION = '3.1.0';
+export const VERSION = '3.2.0';
 
 export const PLAYER = {
   hull: 100,
@@ -14,12 +14,12 @@ export const PLAYER = {
   maxSpeed: 132,
   defaultThrottle: 0.45,
   throttleRate: 0.55, // throttle units per second from keys / slider drag
-  yawRate: 1.15, // rad/s at full stick (turn, not roll-only)
-  pitchRate: 0.95,
-  maxPitch: 0.82, // ~47 deg: steep climb/dive, never near-vertical
-  pitchLevelRate: 0.8, // 1/s gentle auto-level when the stick is released
+  yawRate: 0.88, // rad/s = 50 deg/s heading turn (CALIBRATION.md: Ace Combat-derived 42-55)
+  pitchRate: 0.80, // 46 deg/s (reference target 38-50)
+  maxPitch: 0.96, // ~55 deg soft-clamp zone top (reference +-55-65), never near-vertical
+  pitchLevelRate: 2.4, // 1/s auto-level: ~90% level in 1.15s (reference 0.8-1.2s)
   pitchLevelDeadband: 0.08, // |steerY| below this counts as released
-  maxBank: 0.78, // visual banking roll into a turn
+  maxBank: 1.02, // ~58 deg visual bank (reference 50-65; below 40 reads as sliding)
   steerSmoothing: 8, // 1/s exponential smoothing of stick input
   laserCooldown: 0.13,
   laserDamage: 10,

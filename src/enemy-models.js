@@ -2,8 +2,8 @@
 // shield shell, glow and lights. Each returns null until its model has
 // loaded, so world.js can keep the procedural fallback meanwhile.
 import * as THREE from 'three';
-import { makeModel } from './assets.js?v=3.1.0';
-import { glowTexture } from './procedural.js?v=3.1.0';
+import { makeModel } from './assets.js?v=3.2.0';
+import { glowTexture } from './procedural.js?v=3.2.0';
 
 export function buildSiphonTower() {
   const base = makeModel('baseLarge', 62, { byHeight: true });

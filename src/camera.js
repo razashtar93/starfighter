@@ -19,10 +19,10 @@
 export const CHASE = {
   yawDeadzone: 0.03,     // rad (~2 deg): feel only, never a stuck frame
   pitchDeadzone: 0.02,
-  yawFollowRate: 12.0,   // 1/s spring toward the deadzone edge
-  pitchFollowRate: 12.0,
+  yawFollowRate: 6.0,    // tau~0.17s: ~8deg trail in a full turn (reference 5-12)
+  pitchFollowRate: 8.0,
   pitchFollowShare: 1.0, // camera pitches WITH the ship, full share
-  posFollowRate: 14.0,   // 1/s: position tracks the behind-ship point
+  posFollowRate: 9.0,    // tau~0.11s position smoothing (reference 0.08-0.15)
   offsetRate: 6.0,       // 1/s spring for the steer offset
   maxOffsetX: 10,        // world units the ship shifts sideways at full stick
   maxOffsetY: 5,         // world units the ship shifts up/down at full stick

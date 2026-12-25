@@ -1,15 +1,15 @@
 // Composition root: wires sim, world, input, audio and UI; runs the loop.
 // Owns screen flow, pause-on-interruption and zone-transition fades.
-import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim.js?v=3.2.0';
-import { createWorld } from './world.js?v=3.2.0';
-import { initInput, input, clearInput } from './input.js?v=3.2.0';
-import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades } from './ui.js?v=3.2.0';
-import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './audio.js?v=3.2.0';
-import { state } from './state.js?v=3.2.0';
-import { loadSave, saveSave } from './storage.js?v=3.2.0';
-import { PLAYER } from './config.js?v=3.2.0';
-import { createQualityGovernor, governorStep, QUALITY_TIERS } from './perf.js?v=3.2.0';
-import { createTelemetry, exposeTelemetry } from './telemetry.js?v=3.2.0';
+import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim.js?v=3.2.1';
+import { createWorld } from './world.js?v=3.2.1';
+import { initInput, input, clearInput } from './input.js?v=3.2.1';
+import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades } from './ui.js?v=3.2.1';
+import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './audio.js?v=3.2.1';
+import { state } from './state.js?v=3.2.1';
+import { loadSave, saveSave } from './storage.js?v=3.2.1';
+import { PLAYER } from './config.js?v=3.2.1';
+import { createQualityGovernor, governorStep, QUALITY_TIERS } from './perf.js?v=3.2.1';
+import { createTelemetry, exposeTelemetry } from './telemetry.js?v=3.2.1';
 
 const saved = loadSave();
 state.settings = saved.settings;
@@ -214,7 +214,7 @@ window.addEventListener('orientationchange', () => setTimeout(() => world.resize
 document.addEventListener('contextmenu', (e) => {
   if (state.screen === 'playing') e.preventDefault();
 });
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+// Zoom lock (gesture/pinch/double-tap) lives in input.js initZoomLock.
 
 function pickUpgrade(id) {
   if (applyUpgrade(sim, id)) {

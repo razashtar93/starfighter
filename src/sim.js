@@ -1,9 +1,8 @@
-// Pure simulation: GTA-plane flight (always forward; stick up = nose up,
-// left/right = yaw + banking), lasers, energy ball, drones, missions.
+// Pure simulation: GTA-plane flight, lasers, energy ball, drones, missions.
 // No DOM, no Three.js — unit-testable in Node. Renderer only reads this.
-import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.2.0';
-import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.0';
-export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.0';
+import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.2.1';
+import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.1';
+export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.1';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -65,6 +64,7 @@ export function createSim(upgrades = emptyUpgrades()) {
   const sim = {
     zone: 'space',
     phaseIndex: 0,
+    wave: 0, // current wave within a wave mission (chapter 1)
     time: 0,
     score: 0,
     kills: 0,
@@ -107,36 +107,30 @@ export function createSim(upgrades = emptyUpgrades()) {
   return sim;
 }
 
-export function currentMission(sim) {
-  return MISSIONS[Math.min(sim.phaseIndex, MISSIONS.length - 1)];
-}
-
-export function objectiveTarget(sim) {
-  const mission = currentMission(sim);
-  if (sim.over) return null;
-  if (mission.id === 'descend') return { ...WORLD.descentGate, label: 'Descent gate' };
-  if (mission.id === 'ascend') return { ...WORLD.ascentGate, label: 'Ascent gate' };
-  if (mission.id === 'boss') {
-    const boss = sim.enemies.find((e) => e.alive && e.kind === 'boss');
-    if (boss) return { x: boss.x, y: boss.y, z: boss.z, label: labelOf('boss'), enemyId: boss.id };
-  }
-  let best = null, bestD = Infinity;
-  for (const e of sim.enemies) {
-    if (!e.alive) continue;
-    const d = dist3(sim.player, e);
-    if (d < bestD) { bestD = d; best = e; }
-  }
-  if (!best) return null;
-  return { x: best.x, y: best.y, z: best.z, label: labelOf(best.kind), enemyId: best.id };
-}
-
-export function labelOf(kind) {
-  return { drone: 'Gorgak scout', fighter: 'Gorgak flyer', brute: 'Gorgak brute', mech: 'Gorgak walker', tower: 'SIPHON TOWER', crescent: 'GORGAK CRUISER', boss: 'THE DEVOURER' }[kind] || kind;
-}
+export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.2.1';
+import { currentMission } from './missions.js?v=3.2.1';
 
 function setBanner(sim, title, detail) {
   sim.banner = { title, detail, until: sim.time + 4.2 };
   sim.events.push({ type: 'banner', title, detail });
+}
+
+// Chapter 1 waves: wave 1 in the belt; later waves warp in ahead of the ship.
+function spawnWave(sim, mission, wave) {
+  const kinds = mission.waves[wave - 1] || [];
+  if (wave === 1) {
+    const spots = [[-150,30,-160],[140,-20,-260],[-320,60,-40],[330,10,60],[-60,-50,-430]];
+    kinds.forEach((kind, i) => spawnEnemy(sim, kind, ...spots[i % spots.length]));
+    return;
+  }
+  const p = sim.player, fwd = forwardOf(p.yaw, 0);
+  const right = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) };
+  kinds.forEach((kind, i) => {
+    const ahead = 640 + (i % 3) * 140, lateral = (i - (kinds.length - 1) / 2) * 95;
+    spawnEnemy(sim, kind, p.x + fwd.x * ahead + right.x * lateral,
+      Math.max(-120, Math.min(320, p.y + ((i % 4) - 1.5) * 45)),
+      p.z + fwd.z * ahead + right.z * lateral);
+  });
 }
 
 function startPhase(sim, index, silent = false) {
@@ -145,12 +139,8 @@ function startPhase(sim, index, silent = false) {
   if (!mission) return;
   sim.enemies = sim.enemies.filter((e) => e.alive && mission.id === 'boss' && e.kind === 'boss');
   if (mission.id === 'drones') {
-    const spots = [
-      [-150, 30, -160], [140, -20, -260], [-320, 60, -40],
-      [330, 10, 60], [-60, -50, -430], [210, 80, -470],
-    ];
-    for (const [x, y, z] of spots) spawnEnemy(sim, 'drone', x, y, z);
-    spawnEnemy(sim, 'fighter', 60, 90, -560);
+    sim.wave = 1;
+    spawnWave(sim, mission, 1);
   } else if (mission.id === 'planet') {
     const mechs = [[240, -420], [120, -300], [370, -540], [-260, -120]];
     for (const [x, z] of mechs) spawnEnemy(sim, 'mech', x, terrainHeight(x, z) + 13, z);
@@ -273,7 +263,17 @@ function checkPhaseComplete(sim) {
   if (sim.over || sim.freeFlight) return;
   const mission = currentMission(sim);
   const alive = sim.enemies.some((e) => e.alive);
-  if ((mission.id === 'drones' || mission.id === 'planet') && !alive) advancePhase(sim);
+  if (mission.id === 'drones' && !alive) {
+    if (sim.wave < (mission.waves?.length || 1)) {
+      sim.wave += 1;
+      spawnWave(sim, mission, sim.wave);
+      setBanner(sim, `Wave ${sim.wave} of ${mission.waves.length}`,
+        sim.wave === mission.waves.length
+          ? 'Last wave — Gorgak brutes inbound. Hold the belt, Rio.'
+          : 'More Gorgak scouts dropping into the belt.');
+      sim.events.push({ type: 'objective' });
+    } else advancePhase(sim);
+  } else if (mission.id === 'planet' && !alive) advancePhase(sim);
   else if (mission.id === 'boss') {
     const bossAlive = sim.enemies.some((e) => e.alive && e.kind === 'boss');
     if (!bossAlive) advancePhase(sim);

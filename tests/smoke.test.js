@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadSave, saveSave } from '../src/storage.js?v=3.2.0';
-import { state } from '../src/state.js?v=3.2.0';
+import { loadSave, saveSave } from '../src/storage.js?v=3.2.1';
+import { state } from '../src/state.js?v=3.2.1';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 

@@ -1,7 +1,7 @@
 // Terrain / water collision for the planet zone (pure, unit-testable).
 // Swept segment sampling so a fast ship cannot tunnel into a mountain;
 // impact speed into the surface normal decides scrape vs fatal crash.
-import { terrainHeight } from './config.js?v=3.2.0';
+import { terrainHeight } from './config.js?v=3.2.1';
 
 // --- Terrain / water impact -------------------------------------------------
 // Raz's playtest bug (2026-12-24): the ship flew into a mountain and ended

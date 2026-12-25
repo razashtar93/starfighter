@@ -4,8 +4,8 @@
 // ring-buffered: the frame loop allocates nothing here. world.js owns
 // when effects fire; this module owns how they look and step.
 import * as THREE from 'three';
-import { textures } from './gfx.js?v=3.2.0';
-import { glowTexture } from './procedural.js?v=3.2.0';
+import { textures } from './gfx.js?v=3.2.1';
+import { glowTexture } from './procedural.js?v=3.2.1';
 
 export function createFx() {
   // Particles: two shader Points systems (additive sparks/fire + alpha

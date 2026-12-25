@@ -1,7 +1,7 @@
 // DOM UI: menu, settings, pause, end screens, HUD, markers and radar.
 // Actions are injected from main.js so this module never imports the engine.
-import { currentMission, objectiveTarget, labelOf } from './sim.js?v=3.2.0';
-import { PLAYER, STORY, UPGRADES } from './config.js?v=3.2.0';
+import { currentMission, objectiveTarget, labelOf } from './sim.js?v=3.2.1';
+import { PLAYER, STORY, UPGRADES } from './config.js?v=3.2.1';
 
 const elCache = new Map();
 const $ = (id) => {

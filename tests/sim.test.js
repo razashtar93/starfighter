@@ -4,9 +4,9 @@ import {
   createSim, stepSim, jumpToPhase, continueFreeFlight, damagePlayer,
   currentMission, objectiveTarget, lockedEnemy, forwardOf,
   speedForThrottle, turnRadius, pressBall, releaseBall, droneFormationSlot, damageDrone, applyUpgrade, statsForUpgrades,
-} from '../src/sim.js?v=3.2.0';
+} from '../src/sim.js?v=3.2.1';
 import { PLAYER, WORLD, STORY, UPGRADES, MISSIONS, terrainHeight, biomeAt, LOD, lodLevel }
-  from '../src/config.js?v=3.2.0';
+  from '../src/config.js?v=3.2.1';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 function run(sim, input, seconds) {
@@ -234,12 +234,16 @@ test('shield absorbs first, regenerates after a quiet spell, hull death ends gam
 test('mission chain: drones -> descend gate -> planet -> ascend -> boss -> victory', () => {
   const sim = createSim();
   assert.equal(currentMission(sim).id, 'drones');
-  for (const e of [...sim.enemies]) {
-    e.hp = 1;
-    // Kill via a point-blank laser burst facing each drone.
-    sim.player.x = e.x; sim.player.y = e.y; sim.player.z = e.z + 90;
-    sim.player.yaw = 0; sim.player.pitch = 0;
-    run(sim, { ...idle, fire: true }, 0.8);
+  // Chapter 1 is four waves (v3.2.1): clearing one spawns the next.
+  for (let wave = 0; wave < 6 && currentMission(sim).id === 'drones'; wave++) {
+    for (const e of [...sim.enemies]) {
+      if (!e.alive) continue;
+      e.hp = 1;
+      // Kill via a point-blank laser burst facing each drone.
+      sim.player.x = e.x; sim.player.y = e.y; sim.player.z = e.z + 90;
+      sim.player.yaw = 0; sim.player.pitch = 0;
+      run(sim, { ...idle, fire: true }, 0.8);
+    }
   }
   // Usually 'descend' next; occasionally the last kill happens beside the
   // gate and the player slips through it mid-burst, landing on 'planet'
@@ -415,4 +419,49 @@ test('flight feel: banked turn changes heading; formation fits portrait', () => 
       `drone ${d.id} lateral ${Math.abs(slot.x - sim2.player.x)} within portrait frame`);
     assert.ok(slot.z < sim2.player.z - 30, 'drones still lead ahead');
   }
+});
+
+test('chapter 1 pacing: four waves, upgrade energy only after the last', () => {
+  const mission = MISSIONS[0];
+  assert.equal(mission.waves.length, 4, 'four waves');
+  const total = mission.waves.flat().length;
+  assert.ok(total >= 24, `chapter 1 fields ${total} ships, not 7`);
+  const sim = createSim();
+  assert.equal(sim.wave, 1);
+  assert.equal(sim.enemies.filter((e) => e.alive).length, mission.waves[0].length);
+  // Clearing wave 1 spawns wave 2 — no phase advance, no Core Energy yet.
+  for (const e of [...sim.enemies]) {
+    e.hp = 1;
+    sim.player.x = e.x; sim.player.y = e.y; sim.player.z = e.z + 90;
+    sim.player.yaw = 0; sim.player.pitch = 0;
+    run(sim, { ...idle, fire: true }, 0.8);
+  }
+  assert.equal(currentMission(sim).id, 'drones', 'still chapter 1 after wave 1');
+  assert.equal(sim.wave, 2, 'wave 2 spawned');
+  assert.equal(sim.coreEnergy, 0, 'no upgrade energy before genuine completion');
+  assert.ok(sim.enemies.some((e) => e.alive), 'wave 2 is on the field');
+});
+
+test('chapter 1 takes minutes for a steering bot, not seconds', () => {
+  const sim = createSim();
+  const dt = 1 / 60;
+  let t = 0;
+  while (sim.phaseIndex === 0 && t < 600) {
+    const p = sim.player;
+    const tgt = objectiveTarget(sim);
+    let sx = 0, sy = 0;
+    if (tgt) {
+      const dx = tgt.x - p.x, dy = tgt.y - p.y, dz = tgt.z - p.z;
+      let dyaw = Math.atan2(-dx, -dz) - p.yaw;
+      while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+      while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+      sx = Math.max(-1, Math.min(1, dyaw * 1.5));
+      sy = Math.max(-1, Math.min(1, (Math.atan2(dy, Math.hypot(dx, dz)) - p.pitch) * 2));
+    }
+    stepSim(sim, { ...idle, steerX: sx, steerY: sy, fire: true, throttle: 0.7 }, dt);
+    t += dt;
+  }
+  assert.equal(sim.phaseIndex, 1, 'bot eventually clears chapter 1');
+  assert.ok(t >= 90, `chapter 1 bot time ${t.toFixed(0)}s >= 90s (was 8-20s in 3.2.0)`);
+  assert.equal(sim.kills, MISSIONS[0].waves.flat().length, 'every wave ship killed');
 });

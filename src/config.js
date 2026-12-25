@@ -1,7 +1,7 @@
 // Starfighter: Guardians of Verdania — content and tuning as data.
 // Player-facing text is English (Raz's choice for this game, 2026-12-24);
 // development material is English too.
-export const VERSION = '3.2.0';
+export const VERSION = '3.2.1';
 
 export const PLAYER = {
   hull: 100,
@@ -59,7 +59,18 @@ export const ENEMIES = {
 };
 
 export const MISSIONS = [
-  { id: 'drones',  zone: 'space',  title: 'Silence in Orbit', detail: 'Clear the Gorgak scout ships from the asteroid belt.' },
+  { id: 'drones',  zone: 'space',  title: 'Silence in Orbit', detail: 'Clear four waves of Gorgak scout ships from the asteroid belt.',
+    // Chapter 1 pacing (v3.2.1): one group of 7 weak ships melted in
+    // 8-20s under aim assist + 6 wingmen (measured with a steering
+    // bot), so the upgrade screen popped almost immediately. Four
+    // waves, ~5.5x the hull, flyers and brutes late — a real first
+    // mission of a few minutes for a human pilot.
+    waves: [
+      ['drone', 'drone', 'drone', 'drone', 'drone'],
+      ['drone', 'drone', 'drone', 'drone', 'drone', 'fighter', 'fighter'],
+      ['drone', 'drone', 'drone', 'drone', 'fighter', 'fighter', 'fighter', 'brute'],
+      ['fighter', 'fighter', 'fighter', 'brute', 'brute'],
+    ] },
   { id: 'descend', zone: 'space',  title: 'Descent into Fire', detail: 'Fly down to Verdania. The Gorgak are already on the surface.' },
   { id: 'planet',  zone: 'planet', title: 'Heart of the Fields', detail: 'Charge an energy ball to drop the siphon tower shield, then destroy its core.' },
   { id: 'ascend',  zone: 'planet', title: 'Return to Orbit', detail: 'Climb back to orbit. Something organic is waiting up there.' },

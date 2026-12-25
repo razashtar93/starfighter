@@ -32,7 +32,33 @@ function bindHold(el, prop) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
+// iOS zoom lock. Safari ignores user-scalable=no/maximum-scale, so rapid
+// taps (FIRE/PULSE/joystick) double-tap-zoom the page and pinch zooms too,
+// with no way back mid-game (Raz, v3.2.1 screenshot). Block every zoom
+// path: gesture events (pinch), multi-touch moves, dblclick, and rapid
+// second taps during gameplay. Scrollable menus keep pan-y scrolling:
+// single-touch moves inside .overlay/.panel/.story-panel are untouched,
+// and the double-tap guard only runs while body.playing.
+export function initZoomLock() {
+  const stop = (e) => e.preventDefault();
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    document.addEventListener(type, stop, { passive: false });
+  }
+  document.addEventListener('dblclick', stop, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1) e.preventDefault(); // pinch
+  }, { passive: false });
+  let lastTap = 0;
+  document.addEventListener('touchend', (e) => {
+    if (!document.body.classList.contains('playing')) return;
+    const now = performance.now();
+    if (now - lastTap < 350) e.preventDefault(); // double-tap zoom
+    lastTap = now;
+  }, { passive: false });
+}
+
 export function initInput({ onPause, onAnyGesture } = {}) {
+  initZoomLock();
   const zone = document.getElementById('joyZone');
   const base = document.getElementById('joyBase');
   const knob = document.getElementById('joyKnob');

@@ -1,14 +1,14 @@
-// Calibration invariants vs reference games (CALIBRATION.md, v3.2.0).
+// Calibration invariants vs reference games (CALIBRATION.md, v3.2.1).
 // Ranges come from Ace Combat-derived rates + Star Fox framing;
 // estimates there are labelled as estimates.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSim, stepSim } from '../src/sim.js?v=3.2.0';
-import { PLAYER } from '../src/config.js?v=3.2.0';
+import { createSim, stepSim } from '../src/sim.js?v=3.2.1';
+import { PLAYER } from '../src/config.js?v=3.2.1';
 import { CHASE, createChaseCamera, snapChaseCamera, chaseCameraStep, wrapAngle }
-  from '../src/camera.js?v=3.2.0';
-import { destackMarkers } from '../src/ui.js?v=3.2.0';
+  from '../src/camera.js?v=3.2.1';
+import { destackMarkers } from '../src/ui.js?v=3.2.1';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 const deg = (r) => r * 180 / Math.PI;

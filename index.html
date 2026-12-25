@@ -5,10 +5,10 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>Starfighter: Guardians of Verdania 🚀</title>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=3.2.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=3.2.1" } }
 </script>
 <style>
   /* Safe-area insets: nothing interactive may hide under the notch or the
@@ -22,8 +22,13 @@
     --cyan: #22d3ee; --amber: #facc15; --red: #f87171;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   html, body { margin: 0; height: 100dvh; overflow: hidden; background: #02040c; color: #fff;
-    font-family: system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
+    font-family: system-ui, -apple-system, sans-serif; overscroll-behavior: none;
+    /* iOS Safari ignores user-scalable=no (since iOS 10), so the zoom lock
+       is touch-action + JS gesture guards (input.js). Scrollable menus
+       (.overlay/.panel/.story-panel) opt back into pan-y below. */
+    touch-action: none; }
   body.playing { user-select: none; -webkit-user-select: none;
     -webkit-touch-callout: none; touch-action: none; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
@@ -31,7 +36,7 @@
   button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation; }
 
   /* ---------- overlays / menu ---------- */
-  .overlay { position: fixed; inset: 0; z-index: 30; overflow-y: auto; touch-action: pan-y;
+  .overlay { position: fixed; inset: 0; z-index: 30; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
     padding: calc(var(--sat) + 14px) calc(var(--sar) + 16px)
              calc(var(--sab) + 14px) calc(var(--sal) + 16px); }
   #menu { background: linear-gradient(180deg, rgba(2,6,20,.55), rgba(2,6,20,.18) 45%, rgba(2,6,20,.78));
@@ -90,7 +95,7 @@
   .end-stats .score { color: var(--amber); font-size: 30px; font-weight: 900; }
 
   /* ---------- HUD ---------- */
-  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none;
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; touch-action: none;
     text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.75); }
   #statusBox { position: absolute; top: calc(var(--sat) + 10px); left: calc(var(--sal) + 12px);
     width: min(208px, 31vw); background: rgba(2,10,24,.10); border: 1px solid rgba(125,211,252,.18);
@@ -146,7 +151,7 @@
   #zoneLine { position: absolute; bottom: calc(var(--sab) + 126px); left: 50%; transform: translateX(-50%);
     font-size: 12px; font-weight: 800; letter-spacing: .22em; color: #bae6fd; text-transform: uppercase;
     text-shadow: 0 1px 8px rgba(0,0,0,.8); white-space: nowrap; }
-  #markers { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }
+  #markers { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; touch-action: none; }
   .marker { position: absolute; transform: translate(-50%,-50%); text-align: center;
     font-size: 11px; font-weight: 900; letter-spacing: .06em; white-space: nowrap;
     text-shadow: 0 1px 6px rgba(0,0,0,.9); }
@@ -163,7 +168,7 @@
   #fade { position: fixed; inset: 0; z-index: 25; pointer-events: none; opacity: 0; background: #eaf6ff; }
 
   /* ---------- touch controls ---------- */
-  #controls { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+  #controls { position: fixed; inset: 0; z-index: 12; pointer-events: none; touch-action: none; }
   #joyZone { position: absolute; left: 0; bottom: 0; width: 46%; height: 62%;
     pointer-events: auto; touch-action: none; }
   #joyBase { position: absolute; left: calc(var(--sal) + 96px); top: calc(100% - var(--sab) - 96px);
@@ -455,8 +460,8 @@
 
 <div id="hyperspaceOverlay" hidden><div class="hs-streaks"></div>
   <div class="hs-text">HYPERSPACE<br />VERDANIA</div></div>
-<div id="version">Version 3.2.0</div>
+<div id="version">Version 3.2.1</div>
 
-<script type="module" src="./src/main.js?v=3.2.0"></script>
+<script type="module" src="./src/main.js?v=3.2.1"></script>
 </body>
 </html>

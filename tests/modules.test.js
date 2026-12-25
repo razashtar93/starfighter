@@ -4,7 +4,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const SRC = ['config', 'camera', 'terrain', 'perf', 'sim', 'state', 'storage', 'audio', 'input', 'gfx', 'assets',
-  'procedural', 'scenes', 'enemy-models', 'planet-assets', 'effects', 'world', 'ui', 'telemetry', 'main'];
+  'procedural', 'scenes', 'enemy-models', 'planet-assets', 'effects', 'world', 'ui', 'telemetry', 'missions', 'main'];
 
 test('module layout: split by concern, small composition root', () => {
   for (const name of SRC) {
@@ -209,4 +209,32 @@ test('portrait layout: radar off the ship, wider portrait camera', () => {
   const world = read('../src/world.js');
   assert.ok(world.includes('back: portrait ? 68 : 30'), 'portrait camera farther back (ship smaller)');
   assert.ok(world.includes('portrait ? 80 + p.throttle * 4'), 'portrait FOV widened');
+});
+
+test('iOS zoom lock: viewport, touch-action, gesture guards (v3.2.1)', () => {
+  const html = read('../index.html');
+  // Viewport pins scale (necessary, though iOS Safari ignores it alone).
+  for (const part of ['initial-scale=1', 'minimum-scale=1', 'maximum-scale=1', 'user-scalable=no']) {
+    assert.ok(html.includes(part), `viewport has ${part}`);
+  }
+  assert.ok(html.includes('-webkit-text-size-adjust: 100%'), 'text-size-adjust locked');
+  // Game surface layers refuse browser gestures; menus keep pan-y scroll.
+  assert.ok(/html, body \{[^}]*touch-action: none/.test(html), 'html/body touch-action none');
+  for (const sel of ['#game', '#hud', '#controls', '#markers']) {
+    const block = html.slice(html.indexOf(sel + ' {'), html.indexOf(sel + ' {') + 220);
+    assert.ok(block.includes('touch-action: none'), `${sel} touch-action none`);
+  }
+  for (const sel of ['.overlay', '.panel', '.story-panel']) {
+    const blocks = [...html.matchAll(new RegExp(sel.replace('.', '\\.') + ' \\{[^}]*\\}', 'g'))].map((m) => m[0]);
+    assert.ok(blocks.some((b) => b.includes('touch-action: pan-y')),
+      `${sel} stays scrollable (pan-y)`);
+  }
+  // JS guards: pinch gestures, multi-touch, dblclick, double-tap in game.
+  const input = read('../src/input.js');
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick', 'touchmove', 'touchend']) {
+    assert.ok(input.includes(`'${ev}'`), `zoom guard listens for ${ev}`);
+  }
+  assert.ok(input.includes('e.touches.length > 1'), 'pinch (multi-touch) blocked');
+  assert.ok(input.includes("classList.contains('playing')"), 'double-tap guard scoped to gameplay');
+  assert.ok(input.includes('initZoomLock();'), 'zoom lock wired in initInput');
 });

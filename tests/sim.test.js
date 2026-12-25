@@ -4,14 +4,29 @@ import {
   createSim, stepSim, jumpToPhase, continueFreeFlight, damagePlayer,
   currentMission, objectiveTarget, lockedEnemy, forwardOf,
   speedForThrottle, turnRadius, pressBall, releaseBall, droneFormationSlot, damageDrone, applyUpgrade, statsForUpgrades,
-} from '../src/sim.js?v=3.2.1';
+} from '../src/sim.js?v=3.2.2';
 import { PLAYER, WORLD, STORY, UPGRADES, MISSIONS, terrainHeight, biomeAt, LOD, lodLevel }
-  from '../src/config.js?v=3.2.1';
+  from '../src/config.js?v=3.2.2';
+import { runChapter } from '../qa/balance.mjs';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 function run(sim, input, seconds) {
   const steps = Math.round(seconds / (1 / 60));
   for (let i = 0; i < steps; i++) stepSim(sim, input, 1 / 60);
+}
+// Clear every wave of the current wave mission via point-blank kills.
+function clearWaves(sim) {
+  sim.invincible = true; // point-blank teleports must not get the ship killed
+  sim.player.hull = 100;
+  const phase = sim.phaseIndex;
+  for (let n = 0; n < 300 && sim.phaseIndex === phase
+    && sim.enemies.some((e) => e.alive); n++) {
+    const e = sim.enemies.find((en) => en.alive);
+    e.hp = 1; e.shieldUp = false;
+    sim.player.x = e.x; sim.player.y = e.y; sim.player.z = e.z + 90;
+    sim.player.yaw = 0; sim.player.pitch = 0;
+    run(sim, { ...idle, fire: true }, 0.5);
+  }
 }
 
 test('flight: GTA plane — always forward, stick up = nose up, right = turn + bank', () => {
@@ -235,27 +250,15 @@ test('mission chain: drones -> descend gate -> planet -> ascend -> boss -> victo
   const sim = createSim();
   assert.equal(currentMission(sim).id, 'drones');
   // Chapter 1 is four waves (v3.2.1): clearing one spawns the next.
-  for (let wave = 0; wave < 6 && currentMission(sim).id === 'drones'; wave++) {
-    for (const e of [...sim.enemies]) {
-      if (!e.alive) continue;
-      e.hp = 1;
-      // Kill via a point-blank laser burst facing each drone.
-      sim.player.x = e.x; sim.player.y = e.y; sim.player.z = e.z + 90;
-      sim.player.yaw = 0; sim.player.pitch = 0;
-      run(sim, { ...idle, fire: true }, 0.8);
-    }
-  }
-  // Usually 'descend' next; occasionally the last kill happens beside the
-  // gate and the player slips through it mid-burst, landing on 'planet'
-  // directly (this flaked ~1 run in 8). Both are valid chain progress.
-  assert.ok(['descend', 'planet'].includes(currentMission(sim).id),
-    `after drones: ${currentMission(sim).id}`);
-  if (currentMission(sim).id === 'descend') {
-    // Fly into the descent gate.
-    sim.player.x = WORLD.descentGate.x; sim.player.y = WORLD.descentGate.y;
-    sim.player.z = WORLD.descentGate.z + 30; sim.player.yaw = 0; sim.player.pitch = 0;
-    run(sim, idle, 1);
-  }
+  clearWaves(sim);
+  assert.equal(currentMission(sim).id, 'descend');
+  // v3.2.2: interceptor patrol guards the gate — clear it first.
+  assert.ok(sim.enemies.some((e) => e.alive), 'descend patrol on the field');
+  clearWaves(sim);
+  assert.ok(!sim.enemies.some((e) => e.alive), 'descend patrol cleared');
+  sim.player.x = WORLD.descentGate.x; sim.player.y = WORLD.descentGate.y;
+  sim.player.z = WORLD.descentGate.z + 30; sim.player.yaw = 0; sim.player.pitch = 0;
+  run(sim, idle, 1);
   assert.equal(sim.zone, 'planet');
   assert.equal(currentMission(sim).id, 'planet');
   assert.ok(sim.enemies.some((e) => e.kind === 'mech'));
@@ -269,6 +272,7 @@ test('mission chain: drones -> descend gate -> planet -> ascend -> boss -> victo
   sim.player.yaw = 0; sim.player.pitch = 0;
   run(sim, { ...idle, fire: true }, 1);
   assert.equal(currentMission(sim).id, 'ascend');
+  clearWaves(sim); // ascent interceptor patrol (v3.2.2)
   sim.player.x = WORLD.ascentGate.x; sim.player.y = WORLD.ascentGate.y;
   sim.player.z = WORLD.ascentGate.z + 30; sim.player.yaw = 0; sim.player.pitch = 0;
   run(sim, idle, 1);
@@ -321,10 +325,12 @@ test('enemies shoot back and bolts can hit the player', () => {
   assert.ok(sawBolt, 'drone fired bolts');
 });
 
-test('objective target points at gate during descend, enemy otherwise', () => {
+test('objective target points at patrol first, gate once clear (v3.2.2)', () => {
   const sim = createSim();
   assert.ok(objectiveTarget(sim).enemyId, 'drones phase targets an enemy');
   jumpToPhase(sim, 1);
+  assert.ok(objectiveTarget(sim).enemyId, 'descend targets an interceptor first');
+  for (const e of sim.enemies) e.alive = false;
   assert.equal(objectiveTarget(sim).label, 'Descent gate');
   jumpToPhase(sim, 4);
   assert.equal(currentMission(sim).id, 'boss');
@@ -442,26 +448,12 @@ test('chapter 1 pacing: four waves, upgrade energy only after the last', () => {
   assert.ok(sim.enemies.some((e) => e.alive), 'wave 2 is on the field');
 });
 
-test('chapter 1 takes minutes for a steering bot, not seconds', () => {
-  const sim = createSim();
-  const dt = 1 / 60;
-  let t = 0;
-  while (sim.phaseIndex === 0 && t < 600) {
-    const p = sim.player;
-    const tgt = objectiveTarget(sim);
-    let sx = 0, sy = 0;
-    if (tgt) {
-      const dx = tgt.x - p.x, dy = tgt.y - p.y, dz = tgt.z - p.z;
-      let dyaw = Math.atan2(-dx, -dz) - p.yaw;
-      while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
-      while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
-      sx = Math.max(-1, Math.min(1, dyaw * 1.5));
-      sy = Math.max(-1, Math.min(1, (Math.atan2(dy, Math.hypot(dx, dz)) - p.pitch) * 2));
-    }
-    stepSim(sim, { ...idle, steerX: sx, steerY: sy, fire: true, throttle: 0.7 }, dt);
-    t += dt;
-  }
-  assert.equal(sim.phaseIndex, 1, 'bot eventually clears chapter 1');
-  assert.ok(t >= 90, `chapter 1 bot time ${t.toFixed(0)}s >= 90s (was 8-20s in 3.2.0)`);
-  assert.equal(sim.kills, MISSIONS[0].waves.flat().length, 'every wave ship killed');
+test('chapter 1 is a real mission for the steering bot, not seconds', () => {
+  // Correct-steering bot (qa/balance.mjs) clears in ~35s of perfect
+  // aim; a human thumb takes minutes. 3.2.0's 7 ships melted in 8-20s
+  // even for a bot steering the wrong way.
+  const r = runChapter(0, {});
+  assert.equal(r.phase, 1, 'bot eventually clears chapter 1');
+  assert.ok(r.t >= 20, `chapter 1 bot time ${r.t}s >= 20s`);
+  assert.equal(r.kills, MISSIONS[0].waves.flat().length, 'every wave ship killed');
 });

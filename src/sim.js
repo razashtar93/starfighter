@@ -1,8 +1,9 @@
 // Pure simulation: GTA-plane flight, lasers, energy ball, drones, missions.
 // No DOM, no Three.js — unit-testable in Node. Renderer only reads this.
-import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.2.1';
-import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.1';
-export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.1';
+import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.2.2';
+import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.2';
+import { enemyFire } from './enemy-fire.js?v=3.2.2';
+export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.2';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -52,7 +53,8 @@ function spawnEnemy(sim, kind, x, y, z) {
   const e = {
     id: nextId++, kind, x, y, z, vx: 0, vy: 0, vz: 0,
     yaw: 0, pitch: 0, hp: def.hp, maxHp: def.hp, radius: def.radius,
-    fireCd: 1 + Math.random() * 1.6, phase: Math.random() * Math.PI * 2,
+    fireCd: 1 + Math.random() * 1.6, burstLeft: 0, burstCd: 0,
+    phase: Math.random() * Math.PI * 2,
     flash: 0, alive: true, stun: 0,
     shieldUp: kind === 'boss' || kind === 'tower' || kind === 'crescent', shieldDownUntil: 0,
   };
@@ -107,18 +109,20 @@ export function createSim(upgrades = emptyUpgrades()) {
   return sim;
 }
 
-export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.2.1';
-import { currentMission } from './missions.js?v=3.2.1';
+export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.2.2';
+import { currentMission } from './missions.js?v=3.2.2';
 
 function setBanner(sim, title, detail) {
   sim.banner = { title, detail, until: sim.time + 4.2 };
   sim.events.push({ type: 'banner', title, detail });
 }
 
-// Chapter 1 waves: wave 1 in the belt; later waves warp in ahead of the ship.
+// Wave missions: chapter 1 wave 1 sits in the belt; every other wave
+// (including the v3.2.2 interceptor patrols in chapters 2 and 4)
+// warps in ahead of the ship.
 function spawnWave(sim, mission, wave) {
   const kinds = mission.waves[wave - 1] || [];
-  if (wave === 1) {
+  if (wave === 1 && mission.id === 'drones') {
     const spots = [[-150,30,-160],[140,-20,-260],[-320,60,-40],[330,10,60],[-60,-50,-430]];
     kinds.forEach((kind, i) => spawnEnemy(sim, kind, ...spots[i % spots.length]));
     return;
@@ -126,10 +130,15 @@ function spawnWave(sim, mission, wave) {
   const p = sim.player, fwd = forwardOf(p.yaw, 0);
   const right = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) };
   kinds.forEach((kind, i) => {
-    const ahead = 640 + (i % 3) * 140, lateral = (i - (kinds.length - 1) / 2) * 95;
-    spawnEnemy(sim, kind, p.x + fwd.x * ahead + right.x * lateral,
-      Math.max(-120, Math.min(320, p.y + ((i % 4) - 1.5) * 45)),
-      p.z + fwd.z * ahead + right.z * lateral);
+    const ahead = 900 + (i % 3) * 140, lateral = (i - (kinds.length - 1) / 2) * 95;
+    const x = p.x + fwd.x * ahead + right.x * lateral;
+    const z = p.z + fwd.z * ahead + right.z * lateral;
+    let y = Math.max(-120, Math.min(320, p.y + ((i % 4) - 1.5) * 45));
+    if (sim.zone === 'planet') {
+      y = Math.min(WORLD.planetCeiling - 60,
+        Math.max(y, Math.max(terrainHeight(x, z), 0) + 70));
+    }
+    spawnEnemy(sim, kind, x, y, z);
   });
 }
 
@@ -138,7 +147,7 @@ function startPhase(sim, index, silent = false) {
   const mission = MISSIONS[index];
   if (!mission) return;
   sim.enemies = sim.enemies.filter((e) => e.alive && mission.id === 'boss' && e.kind === 'boss');
-  if (mission.id === 'drones') {
+  if (mission.waves) {
     sim.wave = 1;
     spawnWave(sim, mission, 1);
   } else if (mission.id === 'planet') {
@@ -263,16 +272,25 @@ function checkPhaseComplete(sim) {
   if (sim.over || sim.freeFlight) return;
   const mission = currentMission(sim);
   const alive = sim.enemies.some((e) => e.alive);
-  if (mission.id === 'drones' && !alive) {
-    if (sim.wave < (mission.waves?.length || 1)) {
+  if (mission.waves && !alive) {
+    if (sim.wave < mission.waves.length) {
       sim.wave += 1;
       spawnWave(sim, mission, sim.wave);
       setBanner(sim, `Wave ${sim.wave} of ${mission.waves.length}`,
-        sim.wave === mission.waves.length
-          ? 'Last wave — Gorgak brutes inbound. Hold the belt, Rio.'
-          : 'More Gorgak scouts dropping into the belt.');
+        mission.id === 'drones'
+          ? (sim.wave === mission.waves.length
+            ? 'Last wave — Gorgak brutes inbound. Hold the belt, Rio.'
+            : 'More Gorgak scouts dropping into the belt.')
+          : 'More Gorgak interceptors inbound.');
       sim.events.push({ type: 'objective' });
-    } else advancePhase(sim);
+    } else if (mission.id === 'drones') advancePhase(sim);
+    else {
+      // Patrol cleared: the gate is open now (chapters 2 and 4).
+      setBanner(sim, 'Patrol cleared',
+        mission.id === 'descend' ? 'Descent gate open. Take her down, Rio.'
+          : 'Ascent gate open. Climb to orbit, Rio.');
+      sim.events.push({ type: 'objective' });
+    }
   } else if (mission.id === 'planet' && !alive) advancePhase(sim);
   else if (mission.id === 'boss') {
     const bossAlive = sim.enemies.some((e) => e.alive && e.kind === 'boss');
@@ -554,33 +572,6 @@ function steerEnemy(sim, e, dt) {
   }
 }
 
-function enemyFire(sim, e, dt) {
-  const def = ENEMIES[e.kind];
-  const p = sim.player;
-  e.fireCd -= dt;
-  const d = dist3(e, p);
-  if (e.fireCd > 0 || d > def.fireRange || sim.over || e.stun > 0) return;
-  const [lo, hi] = def.fireCd;
-  e.fireCd = (lo + Math.random() * (hi - lo)) * (e.enraged ? 0.45 : 1);
-  const shots = (e.kind === 'boss' || e.kind === 'brute' || e.kind === 'tower' || e.kind === 'crescent') ? 3 : 1;
-  for (let i = 0; i < shots; i++) {
-    const boltSpeed = e.kind === 'mech' ? 190 : e.kind === 'fighter' ? 300 : 245;
-    const lead = d / boltSpeed * 0.72;
-    const spread = e.kind === 'boss' ? 26 : e.kind === 'brute' ? 20 : 15;
-    const tx = p.x + p.vx * lead + (Math.random() - 0.5) * spread - e.x;
-    const ty = p.y + p.vy * lead + (Math.random() - 0.5) * spread - e.y;
-    const tz = p.z + p.vz * lead + (Math.random() - 0.5) * spread - e.z;
-    const len = Math.hypot(tx, ty, tz) || 1;
-    sim.bolts.push({
-      x: e.x, y: e.y, z: e.z,
-      vx: tx / len * boltSpeed,
-      vy: ty / len * boltSpeed + (e.kind === 'mech' ? 26 : 0), // mortar arc
-      vz: tz / len * boltSpeed,
-      life: 3.4, damage: def.boltDamage, gravity: e.kind === 'mech' ? 34 : 0,
-    });
-  }
-  sim.events.push({ type: 'enemyFire', x: e.x, y: e.y, z: e.z });
-}
 
 // input: { steerX, steerY (-1..1), fire, ball (edge press), throttle,
 //          throttleDelta (-1..1 from keys) }
@@ -751,10 +742,11 @@ export function stepSim(sim, input, dt) {
 
   if (!sim.over && !sim.freeFlight) {
     const mission = currentMission(sim);
-    if (mission.id === 'descend' && dist3(p, WORLD.descentGate) < WORLD.gateRadius) {
+    const patrolAlive = sim.enemies.some((e) => e.alive);
+    if (mission.id === 'descend' && !patrolAlive && dist3(p, WORLD.descentGate) < WORLD.gateRadius) {
       transitionZone(sim, 'planet');
       advancePhase(sim);
-    } else if (mission.id === 'ascend' && dist3(p, WORLD.ascentGate) < WORLD.gateRadius) {
+    } else if (mission.id === 'ascend' && !patrolAlive && dist3(p, WORLD.ascentGate) < WORLD.gateRadius) {
       transitionZone(sim, 'space');
       advancePhase(sim);
     }

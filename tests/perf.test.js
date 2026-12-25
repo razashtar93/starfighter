@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   QUALITY_TIERS, createQualityGovernor, governorStep,
-} from '../src/perf.js?v=3.2.1';
+} from '../src/perf.js?v=3.2.2';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 function feed(gov, dt, seconds) {

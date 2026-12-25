@@ -4,16 +4,16 @@
 // it. Static scenery is built in scenes.js, fallback hulls in
 // procedural.js, dressed capital models in enemy-models.js.
 import * as THREE from 'three';
-import { terrainHeight, hash2, LOD, lodLevel } from './config.js?v=3.2.1';
-import { textures, envTexture, createPostFX, gfxTime, sunDirection } from './gfx.js?v=3.2.1';
-import { loadModels, makeModel, instancedPart, modelReady, loadedModelCount, modelSource } from './assets.js?v=3.2.1';
-import { buildPlayerShip, buildDrone, buildFighter, buildTurret, buildBoss } from './procedural.js?v=3.2.1';
-import { buildSpaceScene, buildPlanetScene } from './scenes.js?v=3.2.1';
-import { buildSiphonTower, buildCrescent, buildCapitalShip } from './enemy-models.js?v=3.2.1';
-import { createFx } from './effects.js?v=3.2.1';
-import { createChaseCamera, snapChaseCamera, chaseCameraStep } from './camera.js?v=3.2.1';
-import { runPrewarmSteps } from './perf.js?v=3.2.1';
-import { applyPlanetAssets } from './planet-assets.js?v=3.2.1';
+import { terrainHeight, hash2, LOD, lodLevel } from './config.js?v=3.2.2';
+import { textures, envTexture, createPostFX, gfxTime, sunDirection } from './gfx.js?v=3.2.2';
+import { loadModels, makeModel, instancedPart, modelReady, loadedModelCount, modelSource } from './assets.js?v=3.2.2';
+import { buildPlayerShip, buildDrone, buildFighter, buildTurret, buildBoss } from './procedural.js?v=3.2.2';
+import { buildSpaceScene, buildPlanetScene } from './scenes.js?v=3.2.2';
+import { buildSiphonTower, buildCrescent, buildCapitalShip } from './enemy-models.js?v=3.2.2';
+import { createFx } from './effects.js?v=3.2.2';
+import { createChaseCamera, snapChaseCamera, chaseCameraStep } from './camera.js?v=3.2.2';
+import { runPrewarmSteps } from './perf.js?v=3.2.2';
+import { applyPlanetAssets } from './planet-assets.js?v=3.2.2';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
@@ -699,10 +699,10 @@ export function createWorld(canvas) {
         spaceScene.userData.rocksNear.geometry = rockPart.geometry;
       }
       const texLoader = new THREE.TextureLoader();
-      const rockColor = texLoader.load('assets/textures/rock-color.jpg?v=3.2.1');
+      const rockColor = texLoader.load('assets/textures/rock-color.jpg?v=3.2.2');
       rockColor.colorSpace = THREE.SRGBColorSpace;
       rockColor.wrapS = rockColor.wrapT = THREE.RepeatWrapping;
-      const rockNormal = texLoader.load('assets/textures/rock-normal.jpg?v=3.2.1');
+      const rockNormal = texLoader.load('assets/textures/rock-normal.jpg?v=3.2.2');
       rockNormal.wrapS = rockNormal.wrapT = THREE.RepeatWrapping;
       const rockMat = new THREE.MeshStandardMaterial({
         map: rockColor, normalMap: rockNormal, roughness: 0.96, metalness: 0.05,

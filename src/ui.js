@@ -1,7 +1,8 @@
 // DOM UI: menu, settings, pause, end screens, HUD, markers and radar.
 // Actions are injected from main.js so this module never imports the engine.
-import { currentMission, objectiveTarget, labelOf } from './sim.js?v=3.2.1';
-import { PLAYER, STORY, UPGRADES } from './config.js?v=3.2.1';
+import { currentMission, objectiveTarget, labelOf } from './sim.js?v=3.2.2';
+import { PLAYER, STORY, UPGRADES } from './config.js?v=3.2.2';
+import { ATTITUDE, attitudeGeometry, headingText } from './attitude.js?v=3.2.2';
 
 const elCache = new Map();
 const $ = (id) => {
@@ -256,6 +257,83 @@ export function updateHud(sim, world) {
 
   const target = updateMarkers(sim, world);
   drawRadar(sim, target);
+  drawAttitude(sim);
+}
+
+// Ladder HUD (option 2): bank arc + pitch ladder + heading, cyan/amber
+// on transparent — no filled artificial horizon.
+function drawAttitude(sim) {
+  const canvas = $('attitude');
+  const g = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height, cx = W / 2, cy = H / 2 + 6;
+  const p = sim.player;
+  const geo = attitudeGeometry(p.pitch, p.roll);
+  g.clearRect(0, 0, W, H);
+  g.lineCap = 'round';
+  // Bank arc with ticks.
+  const arcR = 118;
+  g.strokeStyle = 'rgba(103,232,249,.85)';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.arc(cx, cy + 34, arcR, Math.PI * 1.18, Math.PI * 1.82);
+  g.stroke();
+  for (const tick of ATTITUDE.bankTicks) {
+    const a = -Math.PI / 2 + tick * Math.PI / 180;
+    const r1 = arcR - (tick === 0 ? 16 : 11);
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a) * r1, cy + 34 + Math.sin(a) * r1);
+    g.lineTo(cx + Math.cos(a) * (arcR + 4), cy + 34 + Math.sin(a) * (arcR + 4));
+    g.stroke();
+  }
+  // Bank marker (amber triangle) rides the arc.
+  const ma = -Math.PI / 2 + geo.markerAngle;
+  const mx = cx + Math.cos(ma) * (arcR - 20), my = cy + 34 + Math.sin(ma) * (arcR - 20);
+  g.fillStyle = '#fbbf24';
+  g.beginPath();
+  g.moveTo(mx, my + 13); g.lineTo(mx - 10, my - 6); g.lineTo(mx + 10, my - 6);
+  g.closePath(); g.fill();
+  // Pitch ladder, clipped to the instrument, rotated by bank.
+  g.save();
+  g.beginPath();
+  g.rect(cx - 112, 26, 224, H - 58);
+  g.clip();
+  g.translate(cx, cy);
+  g.rotate(geo.ladderRotation);
+  g.translate(0, geo.ladderOffsetPx);
+  g.font = '800 19px system-ui, sans-serif';
+  g.textAlign = 'right';
+  for (const mark of [0, ...ATTITUDE.marks, ...ATTITUDE.marks.map((m) => -m)]) {
+    const y = -mark * ATTITUDE.pxPerDeg;
+    const half = mark === 0 ? 104 : 52;
+    const gap = mark === 0 ? 20 : 16;
+    g.strokeStyle = mark === 0 ? 'rgba(125,249,255,.95)' : 'rgba(103,232,249,.75)';
+    g.lineWidth = mark === 0 ? 5 : 4;
+    g.beginPath();
+    g.moveTo(-half, y); g.lineTo(-gap, y);
+    g.moveTo(gap, y); g.lineTo(half, y);
+    g.stroke();
+    if (mark !== 0) {
+      g.fillStyle = 'rgba(165,243,252,.9)';
+      g.fillText(String(Math.abs(mark)), -half - 8, y + 7);
+    }
+  }
+  g.restore();
+  // Fixed aircraft symbol (amber) at center.
+  g.strokeStyle = '#fbbf24';
+  g.fillStyle = '#fbbf24';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(cx - 42, cy); g.lineTo(cx - 14, cy);
+  g.moveTo(cx + 14, cy); g.lineTo(cx + 42, cy);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(cx, cy - 9); g.lineTo(cx - 8, cy + 5); g.lineTo(cx + 8, cy + 5);
+  g.closePath(); g.fill();
+  // Heading readout.
+  g.font = '900 22px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.fillStyle = 'rgba(165,243,252,.95)';
+  g.fillText(headingText(p.yaw), cx, H - 6);
 }
 
 // De-stack marker labels: labels whose screen boxes overlap get pushed

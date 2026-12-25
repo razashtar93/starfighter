@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {
   CHASE, wrapAngle, deadzoneAngleStep, headingBasis,
   createChaseCamera, snapChaseCamera, chaseCameraStep,
-} from '../src/camera.js?v=3.2.1';
+} from '../src/camera.js?v=3.2.2';
 import {
   createSim, stepSim, jumpToPhase, terrainImpact, surfaceHeight,
-} from '../src/sim.js?v=3.2.1';
+} from '../src/sim.js?v=3.2.2';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 function run(sim, input, seconds) {

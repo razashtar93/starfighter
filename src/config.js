@@ -1,7 +1,7 @@
 // Starfighter: Guardians of Verdania — content and tuning as data.
 // Player-facing text is English (Raz's choice for this game, 2026-12-24);
 // development material is English too.
-export const VERSION = '3.2.1';
+export const VERSION = '3.2.2';
 
 export const PLAYER = {
   hull: 100,
@@ -51,11 +51,14 @@ export const PLAYER = {
 export const ENEMIES = {
   drone:   { hp: 30,  radius: 8,  speed: 52, fireRange: 340, fireCd: [1.6, 2.7], boltDamage: 5,  score: 150, orbit: 100 },
   fighter: { hp: 48,  radius: 9,  speed: 86, fireRange: 400, fireCd: [1.2, 2.0], boltDamage: 6,  score: 300, orbit: 130 },
-  brute:   { hp: 150, radius: 16, speed: 34, fireRange: 460, fireCd: [1.8, 2.6], boltDamage: 9,  score: 700, orbit: 190 },
-  mech:    { hp: 90,  radius: 13, speed: 15, fireRange: 480, fireCd: [2.0, 3.0], boltDamage: 10, score: 450, orbit: 0 },
-  tower:   { hp: 260, radius: 24, speed: 0,  fireRange: 520, fireCd: [1.6, 2.4], boltDamage: 8,  score: 1200, orbit: 0 },
-  crescent:{ hp: 420, radius: 34, speed: 26, fireRange: 560, fireCd: [1.1, 1.8], boltDamage: 9,  score: 1800, orbit: 240 },
-  boss:    { hp: 780, radius: 58, speed: 12, fireRange: 680, fireCd: [0.6, 1.0], boltDamage: 8,  score: 3000, orbit: 300 },
+  // v3.2.2 balance: planet triple-fire spaced out (longer cooldowns)
+  // and the boss slowed/softened — bot runs died to concentrated
+  // volleys before the shield-drop loop could repeat.
+  brute:   { hp: 150, radius: 16, speed: 34, fireRange: 460, fireCd: [2.4, 3.4], boltDamage: 9,  score: 700, orbit: 190 },
+  mech:    { hp: 90,  radius: 13, speed: 15, fireRange: 480, fireCd: [2.4, 3.6], boltDamage: 10, score: 450, orbit: 0 },
+  tower:   { hp: 260, radius: 24, speed: 0,  fireRange: 520, fireCd: [2.2, 3.2], boltDamage: 8,  score: 1200, orbit: 0 },
+  crescent:{ hp: 420, radius: 34, speed: 26, fireRange: 560, fireCd: [1.6, 2.4], boltDamage: 9,  score: 1800, orbit: 240 },
+  boss:    { hp: 780, radius: 58, speed: 12, fireRange: 680, fireCd: [1.0, 1.5], boltDamage: 6,  score: 3000, orbit: 300 },
 };
 
 export const MISSIONS = [
@@ -71,9 +74,24 @@ export const MISSIONS = [
       ['drone', 'drone', 'drone', 'drone', 'fighter', 'fighter', 'fighter', 'brute'],
       ['fighter', 'fighter', 'fighter', 'brute', 'brute'],
     ] },
-  { id: 'descend', zone: 'space',  title: 'Descent into Fire', detail: 'Fly down to Verdania. The Gorgak are already on the surface.' },
+  { id: 'descend', zone: 'space',  title: 'Descent into Fire', detail: 'Gorgak interceptors guard the descent. Clear them, then fly down to Verdania.',
+    // v3.2.2: transition chapters were empty (bot: 5.7s / 18.6s of
+    // pure gate flight). Interceptor patrols in two waves; the gate
+    // only opens once the patrol is cleared.
+    waves: [
+      ['drone', 'drone', 'drone', 'drone', 'drone', 'fighter', 'fighter'],
+      ['fighter', 'fighter', 'fighter', 'fighter', 'brute'],
+      ['fighter', 'fighter', 'fighter', 'fighter', 'brute', 'brute'],
+      ['fighter', 'fighter', 'fighter', 'fighter', 'fighter', 'brute'],
+    ] },
   { id: 'planet',  zone: 'planet', title: 'Heart of the Fields', detail: 'Charge an energy ball to drop the siphon tower shield, then destroy its core.' },
-  { id: 'ascend',  zone: 'planet', title: 'Return to Orbit', detail: 'Climb back to orbit. Something organic is waiting up there.' },
+  { id: 'ascend',  zone: 'planet', title: 'Return to Orbit', detail: 'Interceptors block the climb. Clear them, then return to orbit.',
+    waves: [
+      ['fighter', 'fighter', 'fighter', 'fighter', 'drone', 'drone'],
+      ['fighter', 'fighter', 'fighter', 'drone', 'brute'],
+      ['fighter', 'fighter', 'fighter', 'fighter', 'brute', 'brute'],
+      ['fighter', 'fighter', 'fighter', 'fighter', 'fighter', 'brute'],
+    ] },
   { id: 'boss',    zone: 'space',  title: 'The Devourer', detail: 'Energy ball drops its shield — strike the pulsing core.' },
 ];
 

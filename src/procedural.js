@@ -3,7 +3,7 @@
 // game playable and dressed from the first frame. Pure builders: each
 // returns a THREE.Group and touches no game state.
 import * as THREE from 'three';
-import { textures, canvasTexture } from './gfx.js?v=3.2.1';
+import { textures, canvasTexture } from './gfx.js?v=3.2.2';
 
 export function glowTexture(inner, outer) {
   return canvasTexture(128, 128, (g) => {

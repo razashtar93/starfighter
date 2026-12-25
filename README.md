@@ -1,7 +1,7 @@
 # Starfighter: Guardians of Verdania 🚀
 
 A third-person 3D fighter-spaceship game for the phone browser, with a
-story told in chapters. **Version 3.2.1.**
+story told in chapters. **Version 3.2.2.**
 
 **The story.** Humanity spread across the galaxy; its forces are
 color-coded — the **Blue Watch** guards the colonies, Green is the galactic
@@ -31,8 +31,8 @@ lasers, ball overcharge, shield, engine/Arrowheads), persisted locally.
 down) → 3. Heart of the Fields (shielded siphon tower + crescent cruiser)
 → 4. Return to Orbit → 5. The Devourer (organic mothership boss).
 
-**Version 3.2.1** — shown small in the bottom-left corner of the menu, and
-used as the cache-bust (`?v=3.2.1`) on the entry script, vendor bundles,
+**Version 3.2.2** — shown small in the bottom-left corner of the menu, and
+used as the cache-bust (`?v=3.2.2`) on the entry script, vendor bundles,
 every relative module import and every model/texture URL. A test fails if
 any of these disagree. To bump: update the label in `index.html`,
 `VERSION` in `src/config.js`, and every `?v=` in `index.html`, `src/*.js`
@@ -50,7 +50,7 @@ python3 -m http.server 8000
 
 Then open **http://localhost:8000/** — you should see the
 STARFIGHTER menu with the Blue Arrow orbiting above Verdania, and
-"Version 3.2.1" in the bottom-left corner. (This game lives in its own
+"Version 3.2.2" in the bottom-left corner. (This game lives in its own
 repo, `razashtar93/starfighter`, with `index.html` at the repo root;
 it used to live under `ashtar-blasters/star-fighter/`.)
 
@@ -87,6 +87,12 @@ Modules split by concern, dependencies one-way, no cycles (tested):
   walkers with mortar arcs, shielded siphon tower, enraging capital ship),
   Core Energy upgrades, story comms events, zone transitions. No DOM, no
   Three.js; unit-tested in Node.
+- `src/enemy-fire.js` — enemy bolt fire: cooldowns and staggered
+  triple-bursts for heavies (boss/tower/crescent/brute).
+- `src/missions.js` — current chapter, objective marker (patrol first,
+  gate once clear), enemy display names.
+- `src/attitude.js` — Ladder HUD math: pitch ladder, bank arc, heading
+  (cyan/amber, transparent; drawn by `src/ui.js`).
 - `src/camera.js` — pure chase camera: always behind+above the ship
   along its heading/pitch, looking along travel, with only a small
   lag/steer offset for feel (hard behind-ship constraint).
@@ -259,7 +265,7 @@ Frame times there are SwiftShader (software GL), not phone performance.
 ## Publishing
 
 Static hosting via GitHub Pages from this repo's root:
-`https://razashtar93.github.io/starfighter/?v=3.2.1` (repo
+`https://razashtar93.github.io/starfighter/?v=3.2.2` (repo
 `razashtar93/starfighter`; the `?v=` must match the menu label).
 Publishing needs Raz's approval per push. **Binary assets** (22 `.glb`
 models ≈ 3.4 MB, music `.ogg` ≈ 0.8 MB, 3 texture JPEGs) cannot go through
@@ -269,10 +275,10 @@ one approval card per push batch, so plan for several cards (models first,
 then music/textures, then code), and warn Raz before the first card
 appears. Upload assets before/with the code that references them, enable
 Pages (Settings → Pages → deploy from `main`, root) on first publish, then
-reload the published URL until the menu shows "Version 3.2.1" before
+reload the published URL until the menu shows "Version 3.2.2" before
 asking Raz to test (Pages + phone caches lag).
 
-Version history note: 3.2.1 = iOS zoom lock (Safari ignores
+Version history note: 3.2.2 = campaign balance (interceptor patrols in chapters 2/4, boss fire 1.0-1.5s / bolt 6, planet triple-fire staggered, Ladder HUD attitude indicator; measured with qa/balance.mjs bot, tests/balance.test.js); 3.2.1 = iOS zoom lock (Safari ignores
 user-scalable=no; touch-action + gesture/double-tap guards, menus stay
 scrollable) + chapter 1 is four waves (was 7 ships, cleared in seconds,
 so the upgrade screen popped immediately); 3.2.0 = own-repo move + telemetry/autopilot

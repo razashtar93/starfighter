@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Starfighter: Guardians of Verdania 🚀</title>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js?v=3.1.0" } }
+</script>
+<style>
+  /* Safe-area insets: nothing interactive may hide under the notch or the
+     front camera. Every fixed element adds env(safe-area-inset-*) to its
+     offset. Touch controls sit on a spaced grid, clear of the HUD. */
+  :root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+    --cyan: #22d3ee; --amber: #facc15; --red: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100dvh; overflow: hidden; background: #02040c; color: #fff;
+    font-family: system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
+  body.playing { user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none; touch-action: none; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: #fff; cursor: pointer; touch-action: manipulation; }
+
+  /* ---------- overlays / menu ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 30; overflow-y: auto; touch-action: pan-y;
+    padding: calc(var(--sat) + 14px) calc(var(--sar) + 16px)
+             calc(var(--sab) + 14px) calc(var(--sal) + 16px); }
+  #menu { background: linear-gradient(180deg, rgba(2,6,20,.55), rgba(2,6,20,.18) 45%, rgba(2,6,20,.78));
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .panel-overlay { background: rgba(2,6,20,.88); display: flex; align-items: center; justify-content: center; }
+  .panel { width: min(560px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y;
+    background: linear-gradient(165deg, #0b1530, #131c3d); border: 2px solid #22d3ee55;
+    border-radius: 20px; padding: 20px 22px; box-shadow: 0 18px 60px rgba(0,0,0,.6); }
+  h1.title { margin: 0; text-align: center; font-size: clamp(34px, 8.5vw, 64px); letter-spacing: .04em;
+    font-weight: 900; line-height: 1.02;
+    background: linear-gradient(92deg, #a5f3fc, #38bdf8 45%, #facc15);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 14px rgba(34,211,238,.45)); }
+  .subtitle { text-align: center; margin: 4px 0 2px; font-size: clamp(15px, 3.4vw, 21px);
+    letter-spacing: .34em; text-transform: uppercase; color: #bae6fd; font-weight: 700; }
+  .tagline { text-align: center; opacity: .95; text-shadow: 0 1px 10px rgba(0,0,0,.85); margin: 8px 0 4px; font-size: 15px; }
+  #bestLine { text-align: center; color: var(--amber); font-weight: 700; min-height: 20px; margin: 2px 0; }
+  .menu-buttons { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 10px 0 6px; }
+  #loadingWrap { width: min(420px, 86vw); margin: 2px auto 0; text-align: center; }
+  #loadingBar { height: 8px; border-radius: 99px; overflow: hidden;
+    background: rgba(10,20,40,.45); border: 1px solid rgba(125,211,252,.35); }
+  #loadingFill { height: 100%; width: 0%; border-radius: 99px;
+    background: linear-gradient(90deg, #0891b2, #22d3ee, #facc15);
+    transition: width .25s ease; }
+  #loadingText { margin-top: 5px; font-size: 13px; color: #bae6fd;
+    text-shadow: 0 1px 3px rgba(0,0,0,.95); }
+  #playBtn:disabled { opacity: .55; filter: saturate(.5); }
+  #playBtn { background: linear-gradient(92deg, #0891b2, #22d3ee 55%, #facc15); color: #04121f;
+    border: 0; border-radius: 999px; padding: 16px 64px; font-size: 25px; font-weight: 900;
+    box-shadow: 0 8px 34px rgba(34,211,238,.5); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .ghost { background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.35);
+    border-radius: 999px; padding: 11px 24px; font-weight: 800; font-size: 16px; }
+  .ghost:active, #playBtn:active { transform: scale(.97); }
+  #version { position: fixed; z-index: 40; pointer-events: none; font-size: 12px; font-weight: 700;
+    bottom: calc(var(--sab) + 8px); left: calc(var(--sal) + 10px);
+    background: rgba(2,6,20,.25); padding: 2px 10px; border-radius: 999px; color: #bae6fd; }
+  h2 { margin: 4px 0 12px; font-size: 24px; }
+  h3 { margin: 18px 0 8px; font-size: 16px; color: #7dd3fc; text-transform: uppercase; letter-spacing: .08em; }
+  .setting-row { display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.09); font-size: 16px; }
+  .toggle { border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08);
+    border-radius: 999px; padding: 7px 20px; font-weight: 800; min-width: 84px; }
+  .toggle.on { background: var(--cyan); color: #04121f; border-color: var(--cyan); }
+  .seg { display: flex; gap: 6px; }
+  .seg button { border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08);
+    border-radius: 999px; padding: 7px 14px; font-weight: 800; }
+  .seg button.sel { background: var(--cyan); color: #04121f; border-color: var(--cyan); }
+  .dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .dev-grid button { background: rgba(250,204,21,.12); border: 2px dashed rgba(250,204,21,.55);
+    border-radius: 12px; padding: 10px 8px; font-weight: 700; font-size: 14px; }
+  .help { line-height: 1.65; font-size: 15.5px; opacity: .95; }
+  .help b { color: #7dd3fc; }
+  .end-title { text-align: center; font-size: clamp(32px, 8vw, 52px); margin: 0 0 6px; font-weight: 900; }
+  .end-stats { text-align: center; font-size: 18px; line-height: 1.7; margin: 8px 0 16px; }
+  .end-stats .score { color: var(--amber); font-size: 30px; font-weight: 900; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.75); }
+  #statusBox { position: absolute; top: calc(var(--sat) + 10px); left: calc(var(--sal) + 12px);
+    width: min(208px, 31vw); background: rgba(2,10,24,.18); border: 1px solid rgba(125,211,252,.28);
+    border-radius: 14px; padding: 8px 12px; backdrop-filter: blur(3px); }
+  .bar-label { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800;
+    letter-spacing: .12em; color: #bae6fd; margin-top: 4px; }
+  .bar-label:first-child { margin-top: 0; }
+  .bar { height: 11px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; margin-top: 2px; }
+  .bar > div { height: 100%; border-radius: 999px; transition: width .15s linear; }
+  #hullFill { background: linear-gradient(90deg, #f87171, #facc15 55%, #4ade80); width: 100%; }
+  #shieldFill { background: linear-gradient(90deg, #2563eb, #22d3ee); width: 100%; }
+  #scoreLine { margin-top: 6px; font-weight: 900; font-size: 17px; color: var(--amber); }
+  #speedLine { font-size: 12.5px; color: #bae6fd; font-weight: 700; }
+  #objectiveBox { position: absolute; top: calc(var(--sat) + 64px); right: calc(var(--sar) + 12px);
+    width: min(250px, 44vw); text-align: right; background: rgba(2,10,24,.18);
+    border: 1px solid rgba(250,204,21,.32); border-radius: 12px; padding: 6px 11px;
+    backdrop-filter: blur(3px); }
+  #objectiveTitle { font-weight: 900; font-size: clamp(12px, 2.2vw, 15px); color: #fde68a; }
+  #objectiveDetail { font-size: clamp(10.5px, 2vw, 12.5px); opacity: .92;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #coreLine { font-size: 12px; font-weight: 900; color: #c084fc; margin-top: 2px; }
+  #pauseBtn { position: absolute; top: calc(var(--sat) + 10px); right: calc(var(--sar) + 12px);
+    width: 52px; height: 52px; border-radius: 50%; pointer-events: auto;
+    background: rgba(2,10,24,.22); border: 2px solid rgba(125,211,252,.45);
+    font-size: 20px; font-weight: 900; }
+  /* Radar never over the ship: bottom-center in landscape (below the
+     ship, between the controls), left above the joystick in portrait
+     (Raz v3.0.1 screenshot: radar covered the hull). */
+  #radar { position: absolute; bottom: calc(var(--sab) + 12px); left: 50%; transform: translateX(-50%);
+    width: 84px; height: 84px; border-radius: 50%;
+    background: rgba(2,20,16,.18); border: 2px solid rgba(74,222,128,.42); }
+  #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    width: 46px; height: 46px; opacity: .9; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(125,249,255,.9);
+    box-shadow: 0 0 6px rgba(34,211,238,.9); }
+  #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%);
+    clip-path: polygon(0 0, 100% 0, 100% 34%, 0 34%, 0 66%, 100% 66%, 100% 100%, 0 100%); }
+  #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; transform: translateY(-50%);
+    clip-path: polygon(0 0, 34% 0, 34% 100%, 0 100%, 66% 0, 100% 0, 100% 100%, 66% 100%); }
+  #lockRing { position: absolute; left: 50%; top: 50%; width: 74px; height: 74px;
+    transform: translate(-50%,-50%) rotate(45deg); border: 2px solid transparent; border-radius: 12px; }
+  #lockRing.locked { border-color: rgba(248,113,113,.95); box-shadow: 0 0 14px rgba(248,113,113,.6); }
+  #banner { position: absolute; top: calc(var(--sat) + 158px); left: calc(var(--sal) + 12px);
+    max-width: min(320px, 52vw); background: rgba(2,10,24,.20);
+    border-left: 3px solid rgba(250,204,21,.8); border-radius: 10px;
+    padding: 7px 12px; backdrop-filter: blur(3px); pointer-events: none; }
+  #bannerTitle { font-size: 15px; font-weight: 900; color: #fde68a; }
+  #bannerDetail { font-size: 12.5px; margin-top: 1px; opacity: .95; }
+  #comms { position: absolute; left: calc(var(--sal) + 12px);
+    bottom: calc(var(--sab) + 282px); max-width: min(360px, 56vw);
+    background: rgba(2,18,28,.22); border: 1px solid rgba(103,232,249,.36);
+    border-radius: 10px; padding: 7px 12px; font-size: 13.5px; font-weight: 700;
+    color: #cffafe; backdrop-filter: blur(3px); pointer-events: none; }
+  #zoneLine { position: absolute; bottom: calc(var(--sab) + 126px); left: 50%; transform: translateX(-50%);
+    font-size: 12px; font-weight: 800; letter-spacing: .22em; color: #bae6fd; text-transform: uppercase;
+    text-shadow: 0 1px 8px rgba(0,0,0,.8); white-space: nowrap; }
+  #markers { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; }
+  .marker { position: absolute; transform: translate(-50%,-50%); text-align: center;
+    font-size: 11px; font-weight: 900; letter-spacing: .06em; white-space: nowrap;
+    text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+  .marker .diamond { display: block; margin: 0 auto 1px; width: 13px; height: 13px;
+    transform: rotate(45deg); border: 2px solid currentColor; }
+  .marker.enemy { color: #fca5a5; }
+  .marker.objective { color: #fde68a; font-size: 13px; }
+  .marker.objective .diamond { width: 17px; height: 17px; background: rgba(250,204,21,.25); }
+  .marker .hpbar { width: 44px; height: 5px; margin: 2px auto 0; background: rgba(255,255,255,.25);
+    border-radius: 999px; overflow: hidden; }
+  .marker .hpbar > div { height: 100%; background: #f87171; }
+  #damageVignette { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 52%, rgba(220,38,38,.55) 100%); }
+  #fade { position: fixed; inset: 0; z-index: 25; pointer-events: none; opacity: 0; background: #eaf6ff; }
+
+  /* ---------- touch controls ---------- */
+  #controls { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
+  #joyZone { position: absolute; left: 0; bottom: 0; width: 46%; height: 62%;
+    pointer-events: auto; touch-action: none; }
+  #joyBase { position: absolute; left: calc(var(--sal) + 96px); top: calc(100% - var(--sab) - 96px);
+    width: 128px; height: 128px; transform: translate(-50%,-50%); border-radius: 50%;
+    background: rgba(125,211,252,.07); border: 2px solid rgba(125,211,252,.38); }
+  #joyKnob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px;
+    transform: translate(-50%,-50%); border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(186,230,253,.62), rgba(2,132,199,.55));
+    border: 2px solid rgba(255,255,255,.55); box-shadow: 0 4px 18px rgba(2,132,199,.4); }
+  .touch-btn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%;
+    font-weight: 900; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
+  .touch-btn { text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.7); }
+  .touch-btn small { font-size: 10px; letter-spacing: .14em; font-weight: 800; }
+  .touch-btn.held { filter: brightness(1.45); transform: scale(.94); }
+  #fireBtn { right: calc(var(--sar) + 20px); bottom: calc(var(--sab) + 20px);
+    width: 102px; height: 102px; font-size: 30px;
+    background: radial-gradient(circle at 35% 30%, rgba(254,202,202,.58), rgba(220,38,38,.52));
+    border: 3px solid rgba(255,255,255,.6); box-shadow: 0 6px 26px rgba(220,38,38,.35); }
+  #empBtn { right: calc(var(--sar) + 138px); bottom: calc(var(--sab) + 26px);
+    width: 82px; height: 82px; font-size: 25px;
+    background: radial-gradient(circle at 35% 30%, rgba(165,243,252,.58), rgba(37,99,235,.52));
+    border: 3px solid rgba(255,255,255,.58); box-shadow: 0 6px 26px rgba(37,99,235,.35); }
+  #empBtn.cooling { filter: grayscale(.75) brightness(.62); }
+  #empBtn.charging { box-shadow: 0 0 18px rgba(56,189,248,.95); }
+  #empBtn.charged { box-shadow: 0 0 26px rgba(125,249,255,1); filter: brightness(1.35); }
+  #empBtn.warning { animation: ballWarn .32s infinite alternate; }
+  @keyframes ballWarn { from { filter: brightness(1.1); } to { filter: brightness(1.9); } }
+  #droneLine { font-size: 12px; font-weight: 800; color: #93c5fd; }
+  #hyperspaceOverlay { position: fixed; inset: 0; z-index: 40; background: #01030a;
+    display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #hyperspaceOverlay[hidden] { display: none; }
+  #hyperspaceOverlay .hs-text { color: #bfdbfe; font-weight: 900; letter-spacing: .35em;
+    font-size: clamp(15px, 4vw, 26px); text-align: center; z-index: 2;
+    text-shadow: 0 0 18px rgba(56,189,248,.9); }
+  #hyperspaceOverlay .hs-streaks { position: absolute; inset: -60%;
+    background: repeating-conic-gradient(from 0deg, transparent 0deg 4deg, rgba(147,197,253,.5) 4.4deg, transparent 5deg);
+    -webkit-mask-image: radial-gradient(circle, transparent 12%, black 55%);
+            mask-image: radial-gradient(circle, transparent 12%, black 55%); }
+  #hyperspaceOverlay.jump .hs-streaks { animation: hsZoom 2.6s ease-in forwards; }
+  #hyperspaceOverlay.jump { animation: hsFade 2.6s ease-in forwards; }
+  @keyframes hsZoom { from { transform: scale(.25) rotate(0deg); opacity: .2; }
+    70% { opacity: 1; } to { transform: scale(2.6) rotate(14deg); opacity: 0; } }
+  @keyframes hsFade { 0%, 72% { opacity: 1; } 100% { opacity: 0; } }
+  #empBtn .cd { font-size: 12px; font-weight: 900; }
+  /* Throttle slider: vertical, right edge above FIRE. Ship never stops. */
+  #throttleWrap { position: absolute; right: calc(var(--sar) + 26px);
+    bottom: calc(var(--sab) + 138px); width: 54px; height: 148px;
+    pointer-events: auto; touch-action: none; border-radius: 27px;
+    background: rgba(2,10,24,.22); border: 2px solid rgba(125,211,252,.4);
+    backdrop-filter: blur(3px); }
+  #throttleFill { position: absolute; left: 6px; right: 6px; bottom: 6px;
+    border-radius: 20px; height: 45%;
+    background: linear-gradient(0deg, #0284c7, #22d3ee 60%, #facc15); opacity: .6; }
+  #throttleLabel { position: absolute; inset: auto 0 8px 0; text-align: center;
+    font-size: 9.5px; font-weight: 900; letter-spacing: .1em; color: #e0f2fe;
+    text-shadow: 0 1px 4px rgba(0,0,0,.8); pointer-events: none; }
+  #throttlePct { position: absolute; inset: 7px 0 auto 0; text-align: center;
+    font-size: 12px; font-weight: 900; color: #fff;
+    text-shadow: 0 1px 4px rgba(0,0,0,.8); pointer-events: none; }
+
+  @media (orientation: portrait) {
+    #objectiveBox { width: 46vw; top: calc(var(--sat) + 70px); }
+    #statusBox { width: 42vw; }
+    #banner { top: calc(var(--sat) + 168px); }
+    #radar { width: 78px; height: 78px; bottom: calc(var(--sab) + 164px); left: calc(var(--sal) + 12px); transform: none; }
+    #zoneLine { bottom: calc(var(--sab) + 288px); }
+    #joyBase { width: 116px; height: 116px; left: calc(var(--sal) + 82px); top: calc(100% - var(--sab) - 82px); }
+    #fireBtn { width: 92px; height: 92px; right: calc(var(--sar) + 16px); bottom: calc(var(--sab) + 18px); }
+    #empBtn { width: 74px; height: 74px; right: calc(var(--sar) + 118px); bottom: calc(var(--sab) + 24px); }
+    #throttleWrap { right: calc(var(--sar) + 20px); bottom: calc(var(--sab) + 124px); height: 132px; }
+    #menu { justify-content: center; }
+  }
+  @media (max-height: 480px) and (orientation: landscape) {
+    #radar { width: 76px; height: 76px; bottom: calc(var(--sab) + 8px); }
+    #throttleWrap { height: 108px; bottom: calc(var(--sab) + 132px); }
+    .story-panel { padding: 13px 18px; }
+    .story-panel h2 { font-size: 20px; margin-bottom: 6px; }
+    .story-panel p { font-size: 14px; line-height: 1.5; margin-bottom: 8px; }
+    #zoneLine { bottom: calc(var(--sab) + 102px); }
+    .tagline { display: none; }
+    .panel { padding: 13px 20px; }
+    .end-title { font-size: 34px; }
+    #endEmoji { font-size: 36px !important; }
+    .end-stats { margin: 4px 0 10px; font-size: 16px; }
+    .setting-row { padding: 6px 0; }
+  }
+  /* Story cards: semi-transparent, skippable, game visible behind */
+  .story-overlay { background: rgba(2,6,20,.45); display: flex; align-items: center;
+    justify-content: center; }
+  .story-panel { width: min(600px, 100%); max-height: 100%; overflow-y: auto;
+    touch-action: pan-y; background: rgba(6,14,34,.78); backdrop-filter: blur(6px);
+    border: 1.5px solid rgba(125,211,252,.45); border-radius: 18px;
+    padding: 20px 24px; box-shadow: 0 18px 60px rgba(0,0,0,.55); }
+  .story-panel h2 { color: #fde68a; letter-spacing: .06em; }
+  .story-panel p { line-height: 1.65; font-size: 16px; margin: 0 0 12px; }
+  .story-panel .row { position: sticky; bottom: -20px; padding: 10px 0 2px;
+    background: linear-gradient(180deg, rgba(6,14,34,0), rgba(6,14,34,.92) 38%); }
+  .upgrade-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px; margin: 12px 0; }
+  .upgrade-card { background: rgba(168,85,247,.14); border: 2px solid rgba(192,132,252,.55);
+    border-radius: 14px; padding: 12px; text-align: left; }
+  .upgrade-card:disabled { opacity: .42; }
+  .upgrade-card .uicon { font-size: 24px; }
+  .upgrade-card .uname { font-weight: 900; margin: 4px 0 2px; }
+  .upgrade-card .udetail { font-size: 13px; opacity: .92; line-height: 1.45; }
+  .upgrade-card .ulevel { font-size: 12px; font-weight: 800; color: #c084fc; margin-top: 6px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="markers" hidden></div>
+<div id="damageVignette"></div>
+<div id="fade"></div>
+
+<div id="hud" hidden>
+  <div id="statusBox">
+    <div class="bar-label"><span>HULL</span><span id="hullNum">100</span></div>
+    <div class="bar"><div id="hullFill"></div></div>
+    <div class="bar-label"><span>SHIELD</span><span id="shieldNum">60</span></div>
+    <div class="bar"><div id="shieldFill"></div></div>
+    <div id="scoreLine">Score 0</div>
+    <div id="speedLine">Speed 0 · Alt 0</div>
+    <div id="droneLine">Arrowheads 6/6</div>
+  </div>
+  <div id="objectiveBox">
+    <div id="objectiveTitle">Mission</div>
+    <div id="objectiveDetail"></div>
+    <div id="coreLine"></div>
+  </div>
+  <button id="pauseBtn" aria-label="Pause">❚❚</button>
+  <canvas id="radar" width="208" height="208"></canvas>
+  <div id="crosshair"></div>
+  <div id="lockRing"></div>
+  <div id="banner" hidden>
+    <div id="bannerTitle"></div>
+    <div id="bannerDetail"></div>
+  </div>
+  <div id="comms" hidden></div>
+  <div id="zoneLine">Space sector</div>
+</div>
+
+<div id="controls" hidden>
+  <div id="joyZone">
+    <div id="joyBase"><div id="joyKnob"></div></div>
+  </div>
+  <div id="throttleWrap" aria-label="Throttle">
+    <div id="throttleFill"></div>
+    <div id="throttlePct">45%</div>
+    <div id="throttleLabel">THROTTLE</div>
+  </div>
+  <button id="empBtn" class="touch-btn" aria-label="Energy ball">◉<small>PULSE</small><span class="cd" id="empCd"></span></button>
+  <button id="fireBtn" class="touch-btn" aria-label="Fire">🎯<small>FIRE</small></button>
+</div>
+
+<section id="menu" class="overlay">
+  <h1 class="title">STARFIGHTER</h1>
+  <div class="subtitle">Guardians of Verdania</div>
+  <p class="tagline">The Gorgak are eating Verdania, a farming and fishing world.<br />
+    You are Captain Rio of the Blue Watch, flying the Blue Arrow<br />
+    with six Arrowhead drones ahead of you.</p>
+  <div id="bestLine"></div>
+  <div class="menu-buttons">
+    <button id="playBtn" disabled>▶&nbsp; Launch</button>
+    <div id="loadingWrap" role="status" aria-live="polite">
+      <div id="loadingBar"><div id="loadingFill"></div></div>
+      <div id="loadingText">Preparing Verdania…</div>
+    </div>
+    <div class="row">
+      <button id="howBtn" class="ghost">How to fly</button>
+      <button id="storyBtn" class="ghost">📖 Story</button>
+      <button id="settingsBtn" class="ghost">⚙ Settings</button>
+    </div>
+  </div>
+</section>
+
+<section id="howOverlay" class="overlay panel-overlay" hidden>
+  <div class="panel">
+    <h2>How to fly</h2>
+    <div class="help">
+      <p><b>✈ Flight</b> — like a plane: the Blue Arrow <b>always flies forward</b>, it never
+        stands still. Left stick <b>up = nose up, down = nose down</b>,
+        <b>left/right = turn</b> (the ship banks into the turn). Keyboard: WASD / arrows.</p>
+      <p><b>Throttle</b> — drag the slider on the right to set your speed.
+        Even at zero throttle you keep flying. Keyboard: R / F or Shift / Ctrl.</p>
+      <p><b>🎯 Fire</b> — hold for twin intake lasers. A red ring means a target is locked;
+        lasers bend toward it. Keyboard: Space.</p>
+      <p><b>◉ Energy ball</b> — press once to <b>charge</b> the magnetic ball between
+        your engines, press again to <b>release</b> it. It bursts on impact,
+        stuns Gorgak and <b>drops shields</b> lasers cannot penetrate. A charged
+        ball cannot be held: after 5 seconds it safe-discharges. Keyboard: E.</p>
+      <p>Your six <b>Arrowhead drones</b> fly spearhead ahead of you, absorb first fire, and scatter to their own targets in battle.</p>
+      <p><b>Chapters</b> — clear the belt, dive to Verdania, break the siphon tower,
+        climb back to orbit and destroy the Devourer. Earn <b>Core Energy</b> between
+        chapters and spend it on upgrades.</p>
+      <p>Your <b>shield</b> recharges if you avoid fire for a few seconds. Watch the
+        <b>radar</b>: red dots are Gorgak, gold is your objective.</p>
+    </div>
+    <div class="row" style="margin-top:16px"><button id="howCloseBtn" class="ghost">Got it</button></div>
+  </div>
+</section>
+
+<section id="settingsOverlay" class="overlay panel-overlay" hidden>
+  <div class="panel">
+    <h2>⚙ Settings</h2>
+    <div class="setting-row"><span>Music — "Observing the Star"</span>
+      <button id="musicToggle" class="toggle">On</button></div>
+    <div class="setting-row"><span>Sound effects</span>
+      <button id="sfxToggle" class="toggle">On</button></div>
+    <div class="setting-row"><span>Vibration</span>
+      <button id="vibrationToggle" class="toggle">On</button></div>
+    <div class="setting-row"><span>Graphics quality</span>
+      <div class="seg" id="qualitySeg">
+        <button data-q="low">Low</button><button data-q="auto">Auto</button><button data-q="high">High</button>
+      </div></div>
+    <p class="help" style="font-size:13.5px;opacity:.8">On iPhone, the silent switch mutes the
+      synthesized sound effects, but the recorded music keeps playing.</p>
+    <p class="help" style="font-size:12.5px;opacity:.75">Credits — mothership: "Spaceship Organic"
+      by Tink (CC-BY 4.0, Sketchfab); crescent cruiser: "Alien Crescent Cruiser Mothership"
+      by Jungle Jim (CC-BY 4.0, Sketchfab); Blue Arrow / Gorgak ships: Quaternius &amp; Mint
+      (CC0); music: "Observing the Star" by yd (CC0). Models optimized for mobile web.</p>
+    <h3>🛠 Developer tools</h3>
+    <div class="dev-grid">
+      <button id="devPlanetBtn">Jump to planet</button>
+      <button id="devBossBtn">Jump to boss</button>
+      <button id="devVictoryBtn">Victory screen</button>
+      <button id="devDefeatBtn">Defeat screen</button>
+      <button id="devInvincibleBtn">Invincible: off</button>
+      <button id="devRepairBtn">Full repair</button>
+    </div>
+    <div class="row" style="margin-top:18px"><button id="settingsCloseBtn" class="ghost">Close</button></div>
+  </div>
+</section>
+
+<section id="pauseOverlay" class="overlay panel-overlay" hidden>
+  <div class="panel" style="text-align:center">
+    <h2>⏸ Paused</h2>
+    <div class="menu-buttons">
+      <button id="resumeBtn" class="ghost" style="font-size:19px;padding:14px 44px">▶ Resume</button>
+      <div class="row">
+        <button id="restartBtn" class="ghost">↻ Restart mission</button>
+        <button id="pauseSettingsBtn" class="ghost">⚙ Settings</button>
+        <button id="quitBtn" class="ghost">⌂ Main menu</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="endOverlay" class="overlay panel-overlay" hidden>
+  <div class="panel" style="text-align:center">
+    <div id="endEmoji" style="font-size:56px">🏆</div>
+    <h2 id="endTitle" class="end-title">Victory!</h2>
+    <p id="endText" class="help"></p>
+    <div class="end-stats">
+      <div class="score" id="endScore">0</div>
+      <div id="endStats"></div>
+    </div>
+    <div class="menu-buttons">
+      <button id="againBtn" class="ghost" style="font-size:19px;padding:14px 44px">▶ Fly again</button>
+      <div class="row">
+        <button id="freeFlightBtn" class="ghost">🌍 Free flight</button>
+        <button id="endMenuBtn" class="ghost">⌂ Main menu</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="storyOverlay" class="overlay story-overlay" hidden>
+  <div class="story-panel">
+    <h2 id="storyHeading">AURELIA</h2>
+    <div id="storyLines"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="storyNextBtn" class="ghost" style="font-size:18px;padding:13px 40px">▶ Begin Chapter 1</button>
+      <button id="storySkipBtn" class="ghost">Skip story</button>
+    </div>
+  </div>
+</section>
+
+<section id="upgradeOverlay" class="overlay story-overlay" hidden>
+  <div class="story-panel">
+    <h2>⬢ Core Energy</h2>
+    <p id="upgradeIntro">The Swarm left Core Energy behind. Spend it to upgrade the Arrow.</p>
+    <div class="upgrade-grid" id="upgradeGrid"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="upgradeContinueBtn" class="ghost" style="font-size:17px;padding:12px 36px">Continue ▶</button>
+    </div>
+  </div>
+</section>
+
+<div id="hyperspaceOverlay" hidden><div class="hs-streaks"></div>
+  <div class="hs-text">HYPERSPACE<br />VERDANIA</div></div>
+<div id="version">Version 3.1.0</div>
+
+<script type="module" src="./src/main.js?v=3.1.0"></script>
+</body>
+</html>

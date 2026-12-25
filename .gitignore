@@ -1,0 +1,7 @@
+# QA research + generated outputs (huge / regenerable)
+qa/shots/
+qa/model-options/
+qa/autopilot-output/
+node_modules/
+.DS_Store
+*.log

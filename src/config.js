@@ -1,7 +1,7 @@
 // Starfighter: Guardians of Verdania — content and tuning as data.
 // Player-facing text is English (Raz's choice for this game, 2026-12-24);
 // development material is English too.
-export const VERSION = '3.2.2';
+export const VERSION = '3.2.3';
 
 export const PLAYER = {
   hull: 100,

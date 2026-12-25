@@ -1,6 +1,6 @@
 // Enemy bolt fire: cooldowns, staggered triple-bursts (v3.2.2).
 // Split from sim.js (800-line module cap); pure, no DOM/Three.
-import { ENEMIES } from './config.js?v=3.2.2';
+import { ENEMIES } from './config.js?v=3.2.3';
 
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 

@@ -2,10 +2,10 @@
 // gates) and the Verdania surface (terrain, ocean, fields, settlements).
 // Builders only assemble static scenery; per-frame sync lives in world.js.
 import * as THREE from 'three';
-import { WORLD, terrainHeight, biomeAt, fbm, hash2, LOD } from './config.js?v=3.2.2';
+import { WORLD, terrainHeight, biomeAt, fbm, hash2, LOD } from './config.js?v=3.2.3';
 import { textures, skyMaterial, waterMaterial, cloudLayer, addWind,
-  bakeVerticalAO, sunDirection, canvasTexture } from './gfx.js?v=3.2.2';
-import { glowTexture } from './procedural.js?v=3.2.2';
+  bakeVerticalAO, sunDirection, canvasTexture } from './gfx.js?v=3.2.3';
+import { glowTexture } from './procedural.js?v=3.2.3';
 
 export function planetTexture() {
   return canvasTexture(1024, 512, (g, w, h) => {

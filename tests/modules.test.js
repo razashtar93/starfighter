@@ -204,8 +204,8 @@ test('portrait layout: radar off the ship, wider portrait camera', () => {
   const html = read('../index.html');
   const portraitCss = html.slice(html.indexOf('@media (orientation: portrait)'));
   const radar = portraitCss.slice(portraitCss.indexOf('#radar {'), portraitCss.indexOf('#radar {') + 220);
-  assert.ok(radar.includes('left: calc(var(--sal)'), 'portrait radar anchored left, off the ship');
-  assert.ok(radar.includes('transform: none'), 'portrait radar not centered');
+  assert.ok(radar.includes('right: calc(var(--sar) + 12px)'), 'portrait radar in right instrument column, off the ship');
+  assert.ok(!radar.includes('left: 50%'), 'portrait radar not centered');
   const world = read('../src/world.js');
   assert.ok(world.includes('back: portrait ? 68 : 30'), 'portrait camera farther back (ship smaller)');
   assert.ok(world.includes('portrait ? 80 + p.throttle * 4'), 'portrait FOV widened');

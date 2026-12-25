@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createTelemetry, exposeTelemetry, noseOf, noseVelocityAngleDeg,
   cameraBehind, seriesStats,
-} from '../src/telemetry.js?v=3.2.2';
+} from '../src/telemetry.js?v=3.2.3';
 
 function fakeSim(over = {}) {
   return {

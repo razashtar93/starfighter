@@ -1,15 +1,15 @@
 // Composition root: wires sim, world, input, audio and UI; runs the loop.
 // Owns screen flow, pause-on-interruption and zone-transition fades.
-import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim.js?v=3.2.2';
-import { createWorld } from './world.js?v=3.2.2';
-import { initInput, input, clearInput } from './input.js?v=3.2.2';
-import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades } from './ui.js?v=3.2.2';
-import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './audio.js?v=3.2.2';
-import { state } from './state.js?v=3.2.2';
-import { loadSave, saveSave } from './storage.js?v=3.2.2';
-import { PLAYER } from './config.js?v=3.2.2';
-import { createQualityGovernor, governorStep, QUALITY_TIERS } from './perf.js?v=3.2.2';
-import { createTelemetry, exposeTelemetry } from './telemetry.js?v=3.2.2';
+import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim.js?v=3.2.3';
+import { createWorld } from './world.js?v=3.2.3';
+import { initInput, input, clearInput } from './input.js?v=3.2.3';
+import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades } from './ui.js?v=3.2.3';
+import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './audio.js?v=3.2.3';
+import { state } from './state.js?v=3.2.3';
+import { loadSave, saveSave } from './storage.js?v=3.2.3';
+import { PLAYER } from './config.js?v=3.2.3';
+import { createQualityGovernor, governorStep, QUALITY_TIERS } from './perf.js?v=3.2.3';
+import { createTelemetry, exposeTelemetry } from './telemetry.js?v=3.2.3';
 
 const saved = loadSave();
 state.settings = saved.settings;
@@ -20,6 +20,7 @@ state.coreEnergy = saved.coreEnergy;
 let sim = createSim(state.upgrades);
 sim.coreEnergy = state.coreEnergy;
 let storyPaused = false; // story/upgrade card open: world renders, sim waits
+let missionPaused = false; // mission panel open (v3.2.3): sim waits while reading
 let suppressBriefing = false;
 const world = createWorld(document.getElementById('game'));
 world.setQuality(state.settings.quality);
@@ -62,8 +63,7 @@ function startGame() {
     sfx.objective();
   })));
 }
-// Opening hyperspace jump: trapezoid engine charges, star streaks, exit
-// into the belt. Skippable by tap; world renders behind the overlay.
+// Opening hyperspace jump, skippable by tap.
 function showHyperspace(onDone) {
   const el = document.getElementById('hyperspaceOverlay');
   if (!el) { onDone?.(); return; }
@@ -112,6 +112,7 @@ function quitToMenu() {
   sim.coreEnergy = state.coreEnergy;
   sim.invincible = devInvincible;
   storyPaused = false;
+  missionPaused = false;
   showScreen('menu');
   clearInput();
   stopMusic();
@@ -122,6 +123,11 @@ let pendingBriefing = null;
 const actions = {
   play: startGame,
   pause: pauseGame,
+  missionOpen(open, keepPaused) { // panel open freezes sim+music; close resumes
+    missionPaused = open;
+    if (open) { clearInput(); pauseMusic(); }
+    else if (!keepPaused && state.screen === 'playing') { resumeMusic(); lastTime = performance.now(); }
+  },
   resume: resumeGame,
   restart: startGame,
   quitToMenu,
@@ -187,10 +193,7 @@ const actions = {
 initUi(actions, state.settings);
 initInput({ onPause: () => (state.screen === 'playing' ? pauseGame() : resumeGame()) });
 showScreen('menu');
-// Prewarm on the opening screen: build both scenes, load/apply models,
-// pool enemy meshes, compile shaders and upload textures in staggered
-// steps with a progress bar, so gameplay starts spike-free. Launch
-// unlocks when ready (or if anything fails — procedural fallback).
+// Prewarm on the opening screen so gameplay starts spike-free.
 {
   const playBtn = document.getElementById('playBtn');
   const fill = document.getElementById('loadingFill');
@@ -203,8 +206,7 @@ showScreen('menu');
   }).then(unlock).catch((err) => { console.error('prewarm failed', err); unlock(); });
 }
 
-// Phone interruptions: hidden tab / lost focus pauses game and music;
-// a cancelled touch clears held input (handled in input.js).
+// Phone interruptions pause game and music.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseGame();
 });
@@ -280,8 +282,7 @@ function handleSimEvents() {
         showEnding(() => { storyPaused = false; endGame(); });
         break;
       case 'defeat':
-        // Let the explosion play before the defeat panel covers it
-        // (Raz crashed into a mountain and never saw the ship die).
+        // Let the explosion play before the defeat panel covers it.
         if (state.screen === 'playing') setTimeout(() => { if (sim.over === 'defeat') endGame(); }, 1500);
         else endGame();
         break;
@@ -304,14 +305,13 @@ function frame(now) {
   if (state.screen === 'paused') return; // frozen frame behind the panel
 
   if (state.screen === 'playing') {
-    if (!storyPaused) {
+    if (!storyPaused && !missionPaused) {
       stepSim(sim, input, dt);
       input.ball = false; // edge-triggered
       handleSimEvents();
     }
     updateHud(sim, world);
-    // Adaptive quality: step pixel-ratio/bloom/shadows down (or back up)
-    // based on real frame times, so lag moments self-heal (perf.js).
+    // Adaptive quality from real frame times (perf.js).
     if (state.settings.quality === 'auto') {
       const tier = governorStep(governor, rawDt);
       if (tier !== null) { world.setQualityTier(tier); telemetry.recordEvent('quality', { tier }, sim.time); }

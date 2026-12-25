@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>Starfighter: Guardians of Verdania 🚀</title>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=3.2.2" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=3.2.3" } }
 </script>
 <style>
   /* Safe-area insets: nothing interactive may hide under the notch or the
@@ -109,21 +109,37 @@
   #shieldFill { background: linear-gradient(90deg, #2563eb, #22d3ee); width: 100%; }
   #scoreLine { margin-top: 6px; font-weight: 900; font-size: 17px; color: var(--amber); }
   #speedLine { font-size: 12.5px; color: #bae6fd; font-weight: 700; }
-  #objectiveBox { position: absolute; top: calc(var(--sat) + 64px); right: calc(var(--sar) + 12px);
-    width: min(250px, 44vw); text-align: right; background: rgba(2,10,24,.10);
-    border: 1px solid rgba(250,204,21,.20); border-radius: 12px; padding: 6px 11px; }
+  /* Mission is collapsed by default (Raz v3.2.3): only the round
+     mission button shows in play; tapping it pauses and expands
+     this panel (mission + pause + small version). */
+  #missionBtn { position: absolute; top: calc(var(--sat) + 10px); right: calc(var(--sar) + 12px);
+    width: 52px; height: 52px; border-radius: 50%; pointer-events: auto;
+    background: rgba(2,10,24,.12); border: 2px solid rgba(250,204,21,.55);
+    color: #fde68a; font-size: 20px; font-weight: 900; }
+  #objectiveBox { position: absolute; top: calc(var(--sat) + 70px); right: calc(var(--sar) + 190px);
+    width: min(238px, 44vw); text-align: right; background: rgba(2,10,24,.10);
+    border: 1px solid rgba(250,204,21,.20); border-radius: 12px; padding: 8px 11px;
+    pointer-events: auto; }
+  #objectiveBox .mission-actions { display: flex; gap: 8px; justify-content: flex-end;
+    align-items: center; margin-top: 8px; }
+  #objectiveBox .mission-actions button { background: rgba(255,255,255,.10);
+    border: 1.5px solid rgba(255,255,255,.35); border-radius: 999px;
+    padding: 6px 14px; font-weight: 800; font-size: 13px; }
+  #missionVersion, #pauseVersion { font-size: 10.5px; white-space: nowrap; font-weight: 700; color: #93c5fd;
+    margin-right: auto; }
   #objectiveTitle { font-weight: 900; font-size: clamp(12px, 2.2vw, 15px); color: #fde68a; }
   #objectiveDetail { font-size: clamp(10.5px, 2vw, 12.5px); opacity: .92;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   #coreLine { font-size: 12px; font-weight: 900; color: #c084fc; margin-top: 2px; }
-  #pauseBtn { position: absolute; top: calc(var(--sat) + 10px); right: calc(var(--sar) + 12px);
+  #pauseBtn { position: absolute; top: calc(var(--sat) + 10px); right: calc(var(--sar) + 74px);
     width: 52px; height: 52px; border-radius: 50%; pointer-events: auto;
     background: rgba(2,10,24,.12); border: 2px solid rgba(125,211,252,.30);
     font-size: 20px; font-weight: 900; }
-  /* Radar never over the ship: bottom-center in landscape (below the
-     ship, between the controls), left above the joystick in portrait
-     (Raz v3.0.1 screenshot: radar covered the hull). */
-  #radar { position: absolute; bottom: calc(var(--sab) + 12px); left: 50%; transform: translateX(-50%);
+  /* Layout D, right instrument column (Raz chose D v3.2.3): radar
+     under the mission button, attitude below it, throttle left of
+     the column, pulse/fire bottom-right; left side stays clean for
+     the joystick and the center stays clear. */
+  #radar { position: absolute; top: calc(var(--sat) + 72px); right: calc(var(--sar) + 12px);
     width: 84px; height: 84px; border-radius: 50%;
     background: rgba(2,20,16,.10); border: 2px solid rgba(74,222,128,.28); }
   #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
@@ -144,15 +160,16 @@
   #bannerTitle { font-size: 15px; font-weight: 900; color: #fde68a; }
   #bannerDetail { font-size: 12.5px; margin-top: 1px; opacity: .95; }
   #comms { position: absolute; left: calc(var(--sal) + 12px);
-    bottom: calc(var(--sab) + 282px); max-width: min(360px, 56vw);
+    top: calc(var(--sat) + 148px); max-width: min(320px, 52vw);
     background: rgba(2,18,28,.12); border: 1px solid rgba(103,232,249,.22);
     border-radius: 10px; padding: 7px 12px; font-size: 13.5px; font-weight: 700;
     color: #cffafe; pointer-events: none; }
-  /* Attitude ladder (option 2): small, transparent, bottom-center
-     above the radar; portrait it sits center clear of radar/controls. */
-  #attitude { position: absolute; bottom: calc(var(--sab) + 100px); left: 50%;
-    transform: translateX(-50%); width: 190px; height: 132px; pointer-events: none; }
-  #zoneLine { position: absolute; bottom: calc(var(--sab) + 240px); left: 50%; transform: translateX(-50%);
+  /* Attitude ladder in a small circle in the right instrument
+     column, below the radar (Raz layout D v3.2.3). */
+  #attitude { position: absolute; top: calc(var(--sat) + 166px); right: calc(var(--sar) + 12px);
+    width: 84px; height: 84px; border-radius: 50%; pointer-events: none;
+    background: rgba(2,14,24,.10); border: 2px solid rgba(103,232,249,.35); }
+  #zoneLine { position: absolute; bottom: calc(var(--sab) + 150px); left: 50%; transform: translateX(-50%);
     font-size: 12px; font-weight: 800; letter-spacing: .22em; color: #bae6fd; text-transform: uppercase;
     text-shadow: 0 1px 8px rgba(0,0,0,.8); white-space: nowrap; }
   #markers { position: fixed; inset: 0; z-index: 9; pointer-events: none; overflow: hidden; touch-action: none; }
@@ -219,8 +236,8 @@
   @keyframes hsFade { 0%, 72% { opacity: 1; } 100% { opacity: 0; } }
   #empBtn .cd { font-size: 12px; font-weight: 900; }
   /* Throttle slider: vertical, right edge above FIRE. Ship never stops. */
-  #throttleWrap { position: absolute; right: calc(var(--sar) + 26px);
-    bottom: calc(var(--sab) + 138px); width: 54px; height: 148px;
+  #throttleWrap { position: absolute; right: calc(var(--sar) + 108px);
+    bottom: calc(var(--sab) + 118px); width: 54px; height: 132px;
     pointer-events: auto; touch-action: none; border-radius: 27px;
     background: rgba(2,10,24,.12); border: 2px solid rgba(125,211,252,.26); }
   #throttleFill { position: absolute; left: 6px; right: 6px; bottom: 6px;
@@ -234,12 +251,12 @@
     text-shadow: 0 1px 4px rgba(0,0,0,.8); pointer-events: none; }
 
   @media (orientation: portrait) {
-    #objectiveBox { width: 46vw; top: calc(var(--sat) + 70px); }
+    #objectiveBox { width: 58vw; top: calc(var(--sat) + 248px); right: calc(var(--sar) + 112px); }
     #statusBox { width: 42vw; }
     #banner { top: calc(var(--sat) + 168px); }
-    #radar { width: 78px; height: 78px; bottom: calc(var(--sab) + 164px); left: calc(var(--sal) + 12px); transform: none; }
-    #attitude { width: 170px; height: 118px; bottom: calc(var(--sab) + 150px); }
-    #zoneLine { bottom: calc(var(--sab) + 276px); }
+    #radar { width: 78px; height: 78px; top: calc(var(--sat) + 72px); right: calc(var(--sar) + 12px); }
+    #attitude { width: 78px; height: 78px; top: calc(var(--sat) + 160px); right: calc(var(--sar) + 12px); }
+    #zoneLine { bottom: calc(var(--sab) + 348px); }
     #joyBase { width: 116px; height: 116px; left: calc(var(--sal) + 82px); top: calc(100% - var(--sab) - 82px); }
     #fireBtn { width: 92px; height: 92px; right: calc(var(--sar) + 16px); bottom: calc(var(--sab) + 18px); }
     #empBtn { width: 74px; height: 74px; right: calc(var(--sar) + 118px); bottom: calc(var(--sab) + 24px); }
@@ -247,10 +264,10 @@
     #menu { justify-content: center; }
   }
   @media (max-height: 480px) and (orientation: landscape) {
-    #radar { width: 76px; height: 76px; bottom: calc(var(--sab) + 8px); }
-    #attitude { width: 170px; height: 118px; bottom: calc(var(--sab) + 92px); }
-    #zoneLine { bottom: calc(var(--sab) + 218px); }
-    #throttleWrap { height: 108px; bottom: calc(var(--sab) + 132px); }
+    #radar { width: 76px; height: 76px; top: calc(var(--sat) + 70px); }
+    #attitude { width: 76px; height: 76px; top: calc(var(--sat) + 154px); }
+    #zoneLine { bottom: calc(var(--sab) + 132px); }
+    #throttleWrap { height: 104px; bottom: calc(var(--sab) + 126px); right: calc(var(--sar) + 100px); }
     .story-panel { padding: 13px 18px; }
     .story-panel h2 { font-size: 20px; margin-bottom: 6px; }
     .story-panel p { font-size: 14px; line-height: 1.5; margin-bottom: 8px; }
@@ -300,14 +317,20 @@
     <div id="speedLine">Speed 0 · Alt 0</div>
     <div id="droneLine">Arrowheads 6/6</div>
   </div>
-  <div id="objectiveBox">
+  <button id="missionBtn" aria-label="Mission" aria-expanded="false">◆</button>
+  <div id="objectiveBox" hidden>
     <div id="objectiveTitle">Mission</div>
     <div id="objectiveDetail"></div>
     <div id="coreLine"></div>
+    <div class="mission-actions">
+      <span id="missionVersion">Version 3.2.3</span>
+      <button id="missionPauseBtn">❚❚ Pause</button>
+      <button id="missionCloseBtn">Close</button>
+    </div>
   </div>
   <button id="pauseBtn" aria-label="Pause">❚❚</button>
   <canvas id="radar" width="208" height="208"></canvas>
-  <canvas id="attitude" width="300" height="208" aria-label="Attitude indicator"></canvas>
+  <canvas id="attitude" width="184" height="184" aria-label="Attitude indicator"></canvas>
   <div id="crosshair"></div>
   <div id="lockRing"></div>
   <div id="banner" hidden>
@@ -413,6 +436,7 @@
 <section id="pauseOverlay" class="overlay panel-overlay" hidden>
   <div class="panel" style="text-align:center">
     <h2>⏸ Paused</h2>
+    <p class="help" id="pauseMission" style="text-align:center"></p>
     <div class="menu-buttons">
       <button id="resumeBtn" class="ghost" style="font-size:19px;padding:14px 44px">▶ Resume</button>
       <div class="row">
@@ -420,6 +444,7 @@
         <button id="pauseSettingsBtn" class="ghost">⚙ Settings</button>
         <button id="quitBtn" class="ghost">⌂ Main menu</button>
       </div>
+      <div id="pauseVersion">Version 3.2.3</div>
     </div>
   </div>
 </section>
@@ -467,8 +492,8 @@
 
 <div id="hyperspaceOverlay" hidden><div class="hs-streaks"></div>
   <div class="hs-text">HYPERSPACE<br />VERDANIA</div></div>
-<div id="version">Version 3.2.2</div>
+<div id="version">Version 3.2.3</div>
 
-<script type="module" src="./src/main.js?v=3.2.2"></script>
+<script type="module" src="./src/main.js?v=3.2.3"></script>
 </body>
 </html>

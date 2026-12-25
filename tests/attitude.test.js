@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ATTITUDE, attitudeGeometry, headingDeg, headingText }
-  from '../src/attitude.js?v=3.2.2';
+  from '../src/attitude.js?v=3.2.3';
 
 const rad = (deg) => deg * Math.PI / 180;
 
@@ -40,16 +40,18 @@ test('attitude: heading wraps, right turn increases it', () => {
   assert.ok(headingDeg(rad(-720)) >= 0 && headingDeg(rad(-720)) < 360);
 });
 
-test('attitude layout: small, transparent, safe-area, both orientations', () => {
+test('attitude layout: small circle at the side, never center (v3.2.3)', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /<canvas id="attitude"/);
+  assert.match(html, /<canvas id="attitude" width="184" height="184"/);
   const base = html.match(/#attitude \{[^}]+\}/)[0];
-  assert.match(base, /bottom: calc\(var\(--sab\) \+ 100px\)/, 'above radar, safe-area');
-  assert.match(base, /width: 190px; height: 132px/, 'small');
-  assert.doesNotMatch(base, /background/, 'transparent, no blue/brown panel');
-  assert.match(html, /@media \(orientation: portrait\) \{[\s\S]*?#attitude \{ width: 170px; height: 118px; bottom: calc\(var\(--sab\) \+ 150px\)/,
-    'portrait placement clear of radar/controls');
+  assert.match(base, /width: 84px; height: 84px/, 'small circle gauge');
+  assert.match(base, /border-radius: 50%/, 'circular');
+  assert.match(base, /top: calc\(var\(--sat\) \+ 166px\); right: calc\(var\(--sar\) \+ 12px\)/, 'right instrument column below radar, safe-area');
+  assert.doesNotMatch(base, /left: 50%|translateX\(-50%\)/, 'not centered over the ship');
+  assert.match(html, /@media \(orientation: portrait\) \{[\s\S]*?#attitude \{ width: 78px; height: 78px; top: calc\(var\(--sat\) \+ 160px\); right: calc\(var\(--sar\) \+ 12px\)/,
+    'portrait: right column below radar');
   const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
   assert.match(ui, /drawAttitude\(sim\)/, 'updated live from updateHud');
+  assert.match(ui, /g\.arc\(cx, cy, R, 0, Math\.PI \* 2\); g\.clip\(\)/, 'ladder clipped to the circle');
   assert.doesNotMatch(ui, /#92400e|#78350f|brown/i, 'no brown horizon');
 });

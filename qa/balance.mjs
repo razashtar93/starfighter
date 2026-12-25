@@ -4,8 +4,8 @@
 // Used by tests/balance.test.js and runnable directly:
 //   node qa/balance.mjs
 import { createSim, stepSim, jumpToPhase, objectiveTarget, currentMission }
-  from '../src/sim.js?v=3.2.2';
-import { terrainHeight } from '../src/config.js?v=3.2.2';
+  from '../src/sim.js?v=3.2.3';
+import { terrainHeight } from '../src/config.js?v=3.2.3';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 

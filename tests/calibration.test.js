@@ -4,11 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSim, stepSim } from '../src/sim.js?v=3.2.2';
-import { PLAYER } from '../src/config.js?v=3.2.2';
+import { createSim, stepSim } from '../src/sim.js?v=3.2.3';
+import { PLAYER } from '../src/config.js?v=3.2.3';
 import { CHASE, createChaseCamera, snapChaseCamera, chaseCameraStep, wrapAngle }
-  from '../src/camera.js?v=3.2.2';
-import { destackMarkers } from '../src/ui.js?v=3.2.2';
+  from '../src/camera.js?v=3.2.3';
+import { destackMarkers } from '../src/ui.js?v=3.2.3';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 const deg = (r) => r * 180 / Math.PI;

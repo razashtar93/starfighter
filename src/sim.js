@@ -1,9 +1,9 @@
 // Pure simulation: GTA-plane flight, lasers, energy ball, drones, missions.
 // No DOM, no Three.js — unit-testable in Node. Renderer only reads this.
-import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.2.2';
-import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.2';
-import { enemyFire } from './enemy-fire.js?v=3.2.2';
-export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.2';
+import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.2.3';
+import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.3';
+import { enemyFire } from './enemy-fire.js?v=3.2.3';
+export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.3';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -109,8 +109,8 @@ export function createSim(upgrades = emptyUpgrades()) {
   return sim;
 }
 
-export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.2.2';
-import { currentMission } from './missions.js?v=3.2.2';
+export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.2.3';
+import { currentMission } from './missions.js?v=3.2.3';
 
 function setBanner(sim, title, detail) {
   sim.banner = { title, detail, until: sim.time + 4.2 };

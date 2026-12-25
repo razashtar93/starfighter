@@ -1,8 +1,8 @@
 // DOM UI: menu, settings, pause, end screens, HUD, markers and radar.
 // Actions are injected from main.js so this module never imports the engine.
-import { currentMission, objectiveTarget, labelOf } from './sim.js?v=3.2.2';
-import { PLAYER, STORY, UPGRADES } from './config.js?v=3.2.2';
-import { ATTITUDE, attitudeGeometry, headingText } from './attitude.js?v=3.2.2';
+import { currentMission, objectiveTarget, labelOf } from './sim.js?v=3.2.3';
+import { PLAYER, STORY, UPGRADES } from './config.js?v=3.2.3';
+import { ATTITUDE, attitudeGeometry, headingText } from './attitude.js?v=3.2.3';
 
 const elCache = new Map();
 const $ = (id) => {
@@ -22,6 +22,7 @@ let settings = null;
 let bannerUntil = 0;
 let commsUntil = 0;
 let storyOnNext = null;
+let missionOpen = false; // mission panel collapsed by default (v3.2.3)
 const markerPool = [];
 
 export function initUi(nextActions, nextSettings) {
@@ -50,6 +51,9 @@ export function initUi(nextActions, nextSettings) {
   $('pauseSettingsBtn').addEventListener('click', () => openSettings());
   $('settingsCloseBtn').addEventListener('click', () => { $('settingsOverlay').hidden = true; actions.ui(); });
   $('pauseBtn').addEventListener('click', () => actions.pause());
+  $('missionBtn').addEventListener('click', () => setMissionOpen(!missionOpen));
+  $('missionCloseBtn').addEventListener('click', () => setMissionOpen(false));
+  $('missionPauseBtn').addEventListener('click', () => { setMissionOpen(false, true); actions.pause(); });
   $('resumeBtn').addEventListener('click', () => actions.resume());
   $('restartBtn').addEventListener('click', () => actions.restart());
   $('quitBtn').addEventListener('click', () => actions.quitToMenu());
@@ -88,6 +92,19 @@ function bindToggle(id, key) {
   });
 }
 
+// Mission panel: collapsed in play; opening pauses the sim (main.js
+// missionPaused) so the player can read, closing resumes. The pause
+// button inside hands off to the full pause overlay instead.
+export function setMissionOpen(open, keepPaused = false) {
+  missionOpen = open;
+  $('objectiveBox').hidden = !open;
+  if (open) { $('banner').hidden = true; $('comms').hidden = true; }
+  $('markers').hidden = open; // labels must not show through the panel
+  $('missionBtn').setAttribute('aria-expanded', String(open));
+  actions.missionOpen?.(open, keepPaused);
+}
+export function isMissionOpen() { return missionOpen; }
+
 export function syncSettings() {
   for (const [id, key] of [['musicToggle', 'music'], ['sfxToggle', 'sfx'], ['vibrationToggle', 'vibration']]) {
     const el = $(id);
@@ -106,6 +123,10 @@ function openSettings() {
 }
 
 export function showScreen(screen) {
+  // Version only on the start screen (Raz v3.2.3); in play it lives
+  // small inside the mission/pause panels instead.
+  $('version').hidden = screen !== 'menu';
+  if (screen !== 'playing' && missionOpen) setMissionOpen(false, true);
   $('menu').hidden = screen !== 'menu';
   $('hud').hidden = !(screen === 'playing' || screen === 'paused');
   $('controls').hidden = screen !== 'playing';
@@ -128,6 +149,7 @@ export function setBestLine(progress) {
 }
 
 export function showBanner(title, detail, seconds = 4.2) {
+  $('comms').hidden = true;
   $('bannerTitle').textContent = title;
   $('bannerDetail').textContent = detail;
   $('banner').hidden = false;
@@ -158,6 +180,7 @@ export function showEnding(onNext) {
 // Short radio line, small and semi-transparent, auto-hides.
 export function showComms(text, seconds = 4.6) {
   if (!text) return;
+  $('banner').hidden = true;
   $('comms').textContent = '📻 ' + text;
   $('comms').hidden = false;
   commsUntil = performance.now() + seconds * 1000;
@@ -236,6 +259,7 @@ export function updateHud(sim, world) {
     ? 'No objectives. Enjoy the view.'
     : mission.detail + (alive && (mission.id === 'drones' || mission.id === 'planet')
       ? ` (${alive} remaining)` : ''));
+  setText('pauseMission', `${$('objectiveTitle').textContent} — ${$('objectiveDetail').textContent}`);
   setText('zoneLine', sim.zone === 'space' ? '◆ Space sector ◆' : '◆ Planet surface ◆');
   $('lockRing').classList.toggle('locked', sim.lockId !== null);
   const ballBtn = $('empBtn');
@@ -260,94 +284,103 @@ export function updateHud(sim, world) {
   drawAttitude(sim);
 }
 
-// Ladder HUD (option 2): bank arc + pitch ladder + heading, cyan/amber
-// on transparent — no filled artificial horizon.
+// Ladder HUD (option 2) inside a small side circle (Raz v3.2.3):
+// bank arc + pitch ladder + heading, clipped to the gauge so it
+// never covers the ship in the center. Cyan/amber only.
 function drawAttitude(sim) {
   const canvas = $('attitude');
   const g = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height, cx = W / 2, cy = H / 2 + 6;
+  const W = canvas.width, H = canvas.height, cx = W / 2, cy = H / 2;
+  const R = W / 2 - 4;
   const p = sim.player;
   const geo = attitudeGeometry(p.pitch, p.roll);
   g.clearRect(0, 0, W, H);
+  g.save();
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
   g.lineCap = 'round';
-  // Bank arc with ticks.
-  const arcR = 118;
+  // Bank arc with ticks, inside the circle.
+  const arcR = 70, arcCy = cy + 20;
   g.strokeStyle = 'rgba(103,232,249,.85)';
-  g.lineWidth = 4;
+  g.lineWidth = 3.5;
   g.beginPath();
-  g.arc(cx, cy + 34, arcR, Math.PI * 1.18, Math.PI * 1.82);
+  g.arc(cx, arcCy, arcR, Math.PI * 1.16, Math.PI * 1.84);
   g.stroke();
   for (const tick of ATTITUDE.bankTicks) {
     const a = -Math.PI / 2 + tick * Math.PI / 180;
-    const r1 = arcR - (tick === 0 ? 16 : 11);
+    const r1 = arcR - (tick === 0 ? 13 : 9);
     g.beginPath();
-    g.moveTo(cx + Math.cos(a) * r1, cy + 34 + Math.sin(a) * r1);
-    g.lineTo(cx + Math.cos(a) * (arcR + 4), cy + 34 + Math.sin(a) * (arcR + 4));
+    g.moveTo(cx + Math.cos(a) * r1, arcCy + Math.sin(a) * r1);
+    g.lineTo(cx + Math.cos(a) * (arcR + 3), arcCy + Math.sin(a) * (arcR + 3));
     g.stroke();
   }
   // Bank marker (amber triangle) rides the arc.
   const ma = -Math.PI / 2 + geo.markerAngle;
-  const mx = cx + Math.cos(ma) * (arcR - 20), my = cy + 34 + Math.sin(ma) * (arcR - 20);
+  const mx = cx + Math.cos(ma) * (arcR - 17), my = arcCy + Math.sin(ma) * (arcR - 17);
   g.fillStyle = '#fbbf24';
   g.beginPath();
-  g.moveTo(mx, my + 13); g.lineTo(mx - 10, my - 6); g.lineTo(mx + 10, my - 6);
+  g.moveTo(mx, my + 11); g.lineTo(mx - 8, my - 5); g.lineTo(mx + 8, my - 5);
   g.closePath(); g.fill();
-  // Pitch ladder, clipped to the instrument, rotated by bank.
+  // Pitch ladder, rotated by bank, sliding with pitch.
   g.save();
-  g.beginPath();
-  g.rect(cx - 112, 26, 224, H - 58);
-  g.clip();
   g.translate(cx, cy);
   g.rotate(geo.ladderRotation);
-  g.translate(0, geo.ladderOffsetPx);
-  g.font = '800 19px system-ui, sans-serif';
+  g.translate(0, geo.ladderOffsetPx * 0.72);
+  g.font = '800 15px system-ui, sans-serif';
   g.textAlign = 'right';
   for (const mark of [0, ...ATTITUDE.marks, ...ATTITUDE.marks.map((m) => -m)]) {
-    const y = -mark * ATTITUDE.pxPerDeg;
-    const half = mark === 0 ? 104 : 52;
-    const gap = mark === 0 ? 20 : 16;
+    const y = -mark * ATTITUDE.pxPerDeg * 0.72;
+    const half = mark === 0 ? 60 : 32;
+    const gap = mark === 0 ? 15 : 12;
     g.strokeStyle = mark === 0 ? 'rgba(125,249,255,.95)' : 'rgba(103,232,249,.75)';
-    g.lineWidth = mark === 0 ? 5 : 4;
+    g.lineWidth = mark === 0 ? 4 : 3;
     g.beginPath();
     g.moveTo(-half, y); g.lineTo(-gap, y);
     g.moveTo(gap, y); g.lineTo(half, y);
     g.stroke();
     if (mark !== 0) {
       g.fillStyle = 'rgba(165,243,252,.9)';
-      g.fillText(String(Math.abs(mark)), -half - 8, y + 7);
+      g.fillText(String(Math.abs(mark)), -half - 6, y + 5);
     }
   }
   g.restore();
   // Fixed aircraft symbol (amber) at center.
   g.strokeStyle = '#fbbf24';
   g.fillStyle = '#fbbf24';
-  g.lineWidth = 5;
+  g.lineWidth = 4;
   g.beginPath();
-  g.moveTo(cx - 42, cy); g.lineTo(cx - 14, cy);
-  g.moveTo(cx + 14, cy); g.lineTo(cx + 42, cy);
+  g.moveTo(cx - 34, cy); g.lineTo(cx - 12, cy);
+  g.moveTo(cx + 12, cy); g.lineTo(cx + 34, cy);
   g.stroke();
   g.beginPath();
-  g.moveTo(cx, cy - 9); g.lineTo(cx - 8, cy + 5); g.lineTo(cx + 8, cy + 5);
+  g.moveTo(cx, cy - 8); g.lineTo(cx - 7, cy + 4); g.lineTo(cx + 7, cy + 4);
   g.closePath(); g.fill();
-  // Heading readout.
-  g.font = '900 22px system-ui, sans-serif';
+  // Heading readout at the bottom of the circle.
+  g.font = '900 17px system-ui, sans-serif';
   g.textAlign = 'center';
   g.fillStyle = 'rgba(165,243,252,.95)';
-  g.fillText(headingText(p.yaw), cx, H - 6);
+  g.fillText(headingText(p.yaw), cx, H - 14);
+  g.restore();
 }
 
-// De-stack marker labels: labels whose screen boxes overlap get pushed
-// down in 24px steps (pure, exported for tests). Input/output: [{x,y}].
-export function destackMarkers(points, minDx = 150, minDy = 26, step = 28) {
+// De-stack marker labels by their real screen boxes (text width
+// included): overlapping labels push down in steps, and if that runs
+// off the bottom they stack upward instead. Pure, exported for tests.
+// Points may carry w/h (label box size); defaults keep old behavior.
+export function destackMarkers(points, minDx = 150, minDy = 26, step = 28, maxY = Infinity) {
   const placed = [];
   return points.map((pt) => {
+    const w = pt.w ?? minDx, h = pt.h ?? minDy;
     let { x, y } = pt;
-    for (let guard = 0; guard < 12; guard++) {
-      const hit = placed.find((q) => Math.abs(q.x - x) < minDx && Math.abs(q.y - y) < minDy);
-      if (!hit) break;
-      y = hit.y + step;
+    const overlaps = (q) => Math.abs(q.x - x) * 2 < q.w + w && Math.abs(q.y - y) * 2 < q.h + h;
+    for (let guard = 0; guard < 16 && placed.some(overlaps); guard++) {
+      const hit = placed.find(overlaps);
+      y = hit.y + Math.max(step, (hit.h + h) / 2 + 2);
+      if (y > maxY) { // no room below: stack above the cluster instead
+        y = Math.min(...placed.filter((q) => Math.abs(q.x - x) * 2 < q.w + w)
+          .map((q) => q.y)) - Math.max(step, h + 2);
+      }
     }
-    placed.push({ x, y });
+    placed.push({ x, y, w, h });
     return { x, y };
   });
 }
@@ -370,16 +403,26 @@ function updateMarkers(sim, world) {
     }
     el.hidden = false;
     el.className = cls;
-    // Keep the whole label on screen (portrait edge markers were cut).
-    sx = Math.max(92, Math.min(window.innerWidth - 92, sx));
-    sy = Math.max(142, Math.min(window.innerHeight - 175, sy));
-    // De-stack against already-placed labels so clusters stay readable.
-    const [fixed] = destackMarkers([...placedPts, { x: sx, y: sy }]).slice(-1);
-    sx = fixed.x; sy = Math.min(window.innerHeight - 150, fixed.y);
-    placedPts.push({ x: sx, y: sy });
+    // Label box from its real text so long names de-stack properly
+    // (v3.2.2 screenshot: labels overlapped into one unreadable row).
+    const label = `${text} ${dist}m`;
+    const w = Math.min(230, label.length * 7.2 + 24), h = 34;
+    const half = w / 2 + 4;
+    // Keep labels left of the right instrument column (layout D).
+    const maxLabelX = window.innerWidth - 118 - half;
+    sx = Math.max(half, Math.min(maxLabelX, sx));
+    sy = Math.max(96, Math.min(window.innerHeight - 120, sy));
+    const [fixed] = destackMarkers([...placedPts, { x: sx, y: sy, w, h }],
+      150, 26, 30, window.innerHeight - 110).slice(-1);
+    sx = Math.max(half, Math.min(maxLabelX, fixed.x));
+    sy = Math.max(70, Math.min(window.innerHeight - 90, fixed.y));
+    // Keep labels out of the bottom-right control cluster.
+    if (sx > window.innerWidth - 350 && sy > window.innerHeight - 200)
+      sy = window.innerHeight - 205;
+    placedPts.push({ x: sx, y: sy, w, h });
     el.style.left = `${sx}px`;
     el.style.top = `${sy - 34}px`;
-    el._mtext.textContent = `${text} ${dist}m`;
+    el._mtext.textContent = label;
     const hp = el._hpbar;
     if (hpFrac !== null && hpFrac < 1) {
       hp.hidden = false;
@@ -390,7 +433,7 @@ function updateMarkers(sim, world) {
   // Nearest enemies only: a full swarm of labels is unreadable clutter.
   const nearest = sim.enemies.filter((e) => e.alive && !(target && target.enemyId === e.id))
     .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z)
-      - Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z)).slice(0, 5);
+      - Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z)).slice(0, 4);
   for (const e of nearest) {
     place(e.x, e.y, e.z, 'marker enemy', labelOf(e.kind), e.hp / e.maxHp);
   }

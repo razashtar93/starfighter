@@ -2,7 +2,7 @@
 // in code, no external assets), shader water/sky, billboard clouds and a
 // compact custom bloom post pass. Rendering only; no game state lives here.
 import * as THREE from 'three';
-import { hash2, terrainHeight, WORLD } from './config.js?v=3.2.3';
+import { hash2, terrainHeight, WORLD } from './config.js?v=3.3.0';
 
 // Shared shader clock (wind sway, water, clouds). Updated once per frame.
 export const gfxTime = { value: 0 };
@@ -496,4 +496,71 @@ export function createPostFX(renderer) {
     pass(compositeMat, null);
   }
   return { resize, render };
+}
+
+// Crepuscular rays (v3.3.0): volumetric-feel light shafts pouring past
+// the ridge/cloud line along the sun direction. One merged draw call of
+// crossed additive quads with soft edges, length fade and slow stripe
+// noise; uCount/uIntensity are quality-gated by world.js (adaptive
+// governor sheds rays first). Depth-tested, so ridges occlude shaft
+// roots and the light reads as coming through gaps, not painted on.
+export function crepuscularRays(anchors) {
+  const rayDir = SUN_DIR.clone().multiplyScalar(-1); // sun -> ground
+  const sideA = new THREE.Vector3().crossVectors(rayDir, new THREE.Vector3(0, 1, 0)).normalize();
+  const sideB = new THREE.Vector3().crossVectors(rayDir, sideA).normalize();
+  const pos = [], uv = [], seed = [], index = [], idx = [];
+  let vert = 0;
+  anchors.forEach((a, i) => {
+    const top = new THREE.Vector3(a.x, a.y, a.z);
+    const bottom = top.clone().addScaledVector(rayDir, a.length);
+    for (const side of [sideA, sideB]) {
+      const hw = a.width / 2;
+      const corners = [
+        top.clone().addScaledVector(side, -hw), top.clone().addScaledVector(side, hw),
+        bottom.clone().addScaledVector(side, hw * 1.7), bottom.clone().addScaledVector(side, -hw * 1.7),
+      ];
+      for (const c of corners) pos.push(c.x, c.y, c.z);
+      uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      for (let k = 0; k < 4; k++) { seed.push(a.seed); index.push(i); }
+      idx.push(vert, vert + 1, vert + 2, vert, vert + 2, vert + 3);
+      vert += 4;
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(seed), 1));
+  geo.setAttribute('aIndex', new THREE.BufferAttribute(new Float32Array(index), 1));
+  geo.setIndex(idx);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    depthTest: true, side: THREE.DoubleSide, fog: false,
+    uniforms: {
+      uTime: gfxTime, uCount: { value: anchors.length },
+      uIntensity: { value: 1 },
+    },
+    vertexShader: `attribute float aSeed; attribute float aIndex;
+      varying vec2 vUv; varying float vSeed; varying float vIndex; varying float vDist;
+      void main(){ vUv = uv; vSeed = aSeed; vIndex = aIndex;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vDist = -mv.z;
+        gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uTime; uniform float uCount; uniform float uIntensity;
+      varying vec2 vUv; varying float vSeed; varying float vIndex; varying float vDist;
+      void main(){
+        if (vIndex >= uCount) discard;
+        float edge = pow(sin(vUv.x * 3.14159), 1.6);
+        float along = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
+        float stripes = 0.72 + 0.28 * sin(vUv.x * 21.0 + vSeed * 17.0 + uTime * 0.14)
+          * sin(vUv.y * 5.0 - vSeed * 9.0 + uTime * 0.07);
+        float distFade = smoothstep(3400.0, 1500.0, vDist) * smoothstep(40.0, 220.0, vDist);
+        float a = edge * along * stripes * distFade * uIntensity * 0.23;
+        gl_FragColor = vec4(vec3(1.0, 0.88, 0.64), a);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4; // under clouds (5), over terrain/water
+  mesh.userData.rayCount = anchors.length;
+  return mesh;
 }

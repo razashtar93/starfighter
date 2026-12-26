@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { destackMarkers } from '../src/ui.js?v=3.2.3';
+import { destackMarkers } from '../src/ui.js?v=3.3.0';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
@@ -16,8 +16,8 @@ test('mission collapsed by default, tap expands panel with pause + version', () 
   assert.match(html, /<div id="objectiveBox" hidden>/, 'mission panel hidden by default');
   assert.match(html, /id="missionPauseBtn"/, 'pause inside expanded panel');
   assert.match(html, /id="missionCloseBtn"/, 'close collapses');
-  assert.match(html, /id="missionVersion">Version 3\.2\.3</, 'small version in mission panel');
-  assert.match(html, /id="pauseVersion">Version 3\.2\.3</, 'small version in pause panel');
+  assert.match(html, /id="missionVersion">Version [\d.]+</, 'small version in mission panel');
+  assert.match(html, /id="pauseVersion">Version [\d.]+</, 'small version in pause panel');
   assert.match(html, /id="pauseMission"/, 'pause panel shows the mission');
   assert.match(ui, /setMissionOpen\(!missionOpen\)/, 'tap toggles');
   assert.match(ui, /actions\.missionOpen\?\.\(open, keepPaused\)/, 'main pauses sim while reading');
@@ -28,7 +28,7 @@ test('mission collapsed by default, tap expands panel with pause + version', () 
 test('version only on start screen, hidden in play', () => {
   assert.match(ui, /\$\('version'\)\.hidden = screen !== 'menu'/,
     'version label menu-only');
-  assert.match(html, /<div id="version">Version 3\.2\.3<\/div>/, 'label still on menu');
+  assert.match(html, /<div id="version">Version [\d.]+<\/div>/, 'label still on menu');
 });
 
 test('layout D: right instrument column, throttle left of it', () => {

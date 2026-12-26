@@ -2,10 +2,10 @@
 // gates) and the Verdania surface (terrain, ocean, fields, settlements).
 // Builders only assemble static scenery; per-frame sync lives in world.js.
 import * as THREE from 'three';
-import { WORLD, terrainHeight, biomeAt, fbm, hash2, LOD } from './config.js?v=3.2.3';
+import { WORLD, terrainHeight, biomeAt, fbm, hash2, LOD, TERRAIN_GRID, terrainErosionAt, ATMOSPHERE } from './config.js?v=3.3.0';
 import { textures, skyMaterial, waterMaterial, cloudLayer, addWind,
-  bakeVerticalAO, sunDirection, canvasTexture } from './gfx.js?v=3.2.3';
-import { glowTexture } from './procedural.js?v=3.2.3';
+  bakeVerticalAO, sunDirection, canvasTexture, crepuscularRays } from './gfx.js?v=3.3.0';
+import { glowTexture } from './procedural.js?v=3.3.0';
 
 export function planetTexture() {
   return canvasTexture(1024, 512, (g, w, h) => {
@@ -222,7 +222,15 @@ export function buildSpaceScene(sim, env) {
   const gate = buildGate(0x22d3ee);
   gate.position.set(WORLD.descentGate.x, WORLD.descentGate.y, WORLD.descentGate.z);
   scene.add(gate);
-  scene.userData = { planet, cloudShell, moon, gate, rocksNear, rocksFar };
+  // Destructible-asteroid fragments (v3.3.0): one pooled instanced draw,
+  // capped at 72 in the sim; world.js syncs matrices from sim fragments.
+  const rockFragments = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(1, 0), rockMat, 72);
+  rockFragments.frustumCulled = false;
+  rockFragments.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  rockFragments.count = 0;
+  scene.add(rockFragments);
+  scene.userData = { planet, cloudShell, moon, gate, rocksNear, rocksFar, rockFragments };
   return scene;
 }
 
@@ -291,47 +299,122 @@ export function buildPlanetScene(env) {
   // so no shimmer), bump from the same detail, and baked ambient occlusion
   // in the vertex colors (valleys and cliff bases are pre-darkened —
   // precomputed lighting, zero per-frame cost).
-  const size = WORLD.planetSize, seg = 220;
-  const terrainGeo = new THREE.PlaneGeometry(size, size, seg, seg);
-  terrainGeo.rotateX(-Math.PI / 2);
-  const posAttr = terrainGeo.attributes.position;
-  const colors = new Float32Array(posAttr.count * 3);
-  const rockCol = [0.36, 0.33, 0.34], wetSand = [0.62, 0.52, 0.36];
-  for (let i = 0; i < posAttr.count; i++) {
-    const x = posAttr.getX(i), z = posAttr.getZ(i);
-    const h = terrainHeight(x, z);
-    posAttr.setY(i, h);
-    const biome = biomeAt(x, z, h);
-    let [r, g, b] = biome.color;
-    const hx = terrainHeight(x + 16, z), hz = terrainHeight(x, z + 16);
-    const slope = Math.min(1, (Math.abs(hx - h) + Math.abs(hz - h)) / 22);
-    // Steep ground becomes exposed rock whatever the biome says.
-    const rockMix = Math.max(0, slope - 0.32) * 1.5;
-    r += (rockCol[0] - r) * rockMix; g += (rockCol[1] - g) * rockMix; b += (rockCol[2] - b) * rockMix;
-    // Wet sand band at the waterline.
-    if (h > 0.2 && h < 1.9) {
-      const t = 1 - Math.abs(h - 1.0) / 0.9;
-      r += (wetSand[0] - r) * t * 0.7; g += (wetSand[1] - g) * t * 0.7; b += (wetSand[2] - b) * t * 0.7;
+  const size = WORLD.planetSize;
+  // Mesh built from the baked TERRAIN_GRID nodes with the exact triangle
+  // diagonal terrainHeight() interpolates (config.js), so the visual
+  // surface and the collision surface are identical (v3.3.0).
+  const { segments: seg, step, nodes, heights } = TERRAIN_GRID;
+  const terrainGeo = new THREE.BufferGeometry();
+  {
+    const positions = new Float32Array(nodes * nodes * 3);
+    const uvs = new Float32Array(nodes * nodes * 2);
+    const colors = new Float32Array(nodes * nodes * 3);
+    const rockCol = [0.36, 0.33, 0.34], wetSand = [0.62, 0.52, 0.36];
+    const strataLight = [0.52, 0.46, 0.42], strataDark = [0.24, 0.22, 0.25];
+    const nodeH = (i, j) => heights[
+      Math.max(0, Math.min(nodes - 1, j)) * nodes + Math.max(0, Math.min(nodes - 1, i))];
+    for (let j = 0; j < nodes; j++) {
+      for (let i = 0; i < nodes; i++) {
+        const idx = j * nodes + i;
+        const x = -size / 2 + i * step, z = -size / 2 + j * step;
+        const h = heights[idx];
+        positions[idx * 3] = x; positions[idx * 3 + 1] = h; positions[idx * 3 + 2] = z;
+        uvs[idx * 2] = i / seg; uvs[idx * 2 + 1] = j / seg;
+        const gx = (nodeH(i + 1, j) - nodeH(i - 1, j)) / (2 * step);
+        const gz = (nodeH(i, j + 1) - nodeH(i, j - 1)) / (2 * step);
+        const slope = Math.hypot(gx, gz);
+        const biome = biomeAt(x, z, h, slope);
+        let [r, g, b] = biome.color;
+        const ero = terrainErosionAt(x, z);
+        // Steep ground becomes exposed rock whatever the biome says.
+        const rockMix = Math.max(0, Math.min(1, (slope - 0.45) * 1.15));
+        r += (rockCol[0] - r) * rockMix; g += (rockCol[1] - g) * rockMix; b += (rockCol[2] - b) * rockMix;
+        // Strata bands on high rock: layered stone, light/dark benches.
+        if (h > 48 && biome.name !== 'snow') {
+          const band = 0.5 + 0.5 * Math.sin(h * 0.32 + ero.ridge * 2.2);
+          const mixAmt = Math.min(1, (h - 48) / 45) * 0.55;
+          const sr = strataDark[0] + (strataLight[0] - strataDark[0]) * band;
+          const sg = strataDark[1] + (strataLight[1] - strataDark[1]) * band;
+          const sb = strataDark[2] + (strataLight[2] - strataDark[2]) * band;
+          r += (sr - r) * mixAmt; g += (sg - g) * mixAmt; b += (sb - b) * mixAmt;
+        }
+        // Snow only where it can rest: fade it off steep faces even
+        // above the snowline, brighten gentle crests.
+        if (h > 92) {
+          const snowAmt = Math.max(0, Math.min(1, (h - 92) / 26))
+            * Math.max(0, Math.min(1, 1.25 - slope * 0.95));
+          r += (0.95 - r) * snowAmt; g += (0.97 - g) * snowAmt; b += (1.0 - b) * snowAmt;
+        }
+        // Wet sand band at the waterline.
+        if (h > 0.2 && h < 1.9) {
+          const t = 1 - Math.abs(h - 1.0) / 0.9;
+          r += (wetSand[0] - r) * t * 0.7; g += (wetSand[1] - g) * t * 0.7; b += (wetSand[2] - b) * t * 0.7;
+        }
+        // Baked AO from grid neighbors; gully channels run darker/wetter
+        // (water stains), crest lines catch a highlight.
+        const avg = (nodeH(i + 4, j) + nodeH(i - 4, j) + nodeH(i, j + 4) + nodeH(i, j - 4)) / 4;
+        const ao = Math.max(0.58, Math.min(1.08, 1 + (h - avg) * 0.014));
+        const tone = 0.9 + fbm(x / size * 16 + 3.3, z / size * 16 + 9.1, 3) * 0.22;
+        const gullyShade = 1 - ero.gully * 0.42;
+        const crestLight = 1 + ero.mountain * Math.max(0, ero.ridge - 0.72) * 0.35;
+        const shade = ao * tone * gullyShade * crestLight;
+        colors[idx * 3] = r * shade;
+        colors[idx * 3 + 1] = g * shade;
+        colors[idx * 3 + 2] = b * shade * (1 + ero.gully * 0.08);
+      }
     }
-    // Baked AO: compare against the neighborhood average height; hollows
-    // and valley floors get less sky light.
-    const avg = (terrainHeight(x + 42, z) + terrainHeight(x - 42, z)
-      + terrainHeight(x, z + 42) + terrainHeight(x, z - 42)) / 4;
-    const ao = Math.max(0.62, Math.min(1.06, 1 + (h - avg) * 0.012));
-    // Large-scale tonal variation so biomes don't read as flat paint.
-    const tone = 0.9 + fbm(x / size * 16 + 3.3, z / size * 16 + 9.1, 3) * 0.22;
-    const shade = ao * tone * (1 - slope * 0.18);
-    colors[i * 3] = r * shade;
-    colors[i * 3 + 1] = g * shade;
-    colors[i * 3 + 2] = b * shade;
+    const indices = new Uint32Array(seg * seg * 6);
+    let k = 0;
+    for (let j = 0; j < seg; j++) {
+      for (let i = 0; i < seg; i++) {
+        const a = j * nodes + i, b = a + 1, c = a + nodes, d = c + 1;
+        indices[k++] = a; indices[k++] = c; indices[k++] = b;
+        indices[k++] = b; indices[k++] = c; indices[k++] = d;
+      }
+    }
+    terrainGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    terrainGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    terrainGeo.setIndex(new THREE.BufferAttribute(indices, 1));
+    terrainGeo.computeVertexNormals();
   }
-  terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  terrainGeo.computeVertexNormals();
   const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({
     vertexColors: true, map: tex.detail, bumpMap: tex.detail, bumpScale: 0.9,
     roughness: 0.96, metalness: 0.0, envMapIntensity: 0.25 }));
   terrain.receiveShadow = true;
   scene.add(terrain);
+
+  // Crepuscular rays (v3.3.0): shafts anchored over high crest points,
+  // pouring along the sun direction through ridge/cloud gaps. Anchors
+  // are picked once here (prewarm); world.js quality-gates count and
+  // intensity. Fields/lakes below stay readable: alpha is low and the
+  // shafts fade out before they reach the ground.
+  const rayAnchors = [];
+  {
+    const candidates = [];
+    for (let x = -1150; x <= 850; x += 90) {
+      for (let z = -1100; z <= 450; z += 90) {
+        const h = terrainHeight(x, z);
+        if (h > 74) candidates.push({ x, z, h, score: h + hash2(x, z) * 55 });
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    for (const c of candidates) {
+      if (rayAnchors.length >= ATMOSPHERE.rayCount) break;
+      if (rayAnchors.some((a) => Math.hypot(a.cx - c.x, a.cz - c.z) < 210)) continue;
+      rayAnchors.push({
+        cx: c.x, cz: c.z,
+        x: c.x + sunDirection.x * 240,
+        y: Math.max(c.h + 185, 315),
+        z: c.z + sunDirection.z * 240,
+        width: 30 + hash2(c.z, c.x) * 42,
+        length: 540 + hash2(c.x * 3, c.z) * 140,
+        seed: hash2(c.x, c.z * 7) * 10,
+      });
+    }
+  }
+  const rays = crepuscularRays(rayAnchors);
+  scene.add(rays);
 
   // Ocean + river: animated shader water (waves, fresnel, sun glints,
   // shoreline foam from the baked heightmap).
@@ -608,10 +691,34 @@ export function buildPlanetScene(env) {
   gate.position.set(WORLD.ascentGate.x, WORLD.ascentGate.y, WORLD.ascentGate.z);
   scene.add(gate);
 
-  scene.userData = { clouds, gate, ocean, beacon, sunLight, convoy,
+  scene.userData = { clouds, gate, ocean, beacon, sunLight, convoy, rays, rayCount: rayAnchors.length,
     treeSpots, trunkMesh, canopyMesh, canopy2Mesh, impostorMesh,
     bushSpots, bushMesh, cactusSpots, cactusMesh, cactusArmMesh, rockSpots, rockMesh };
   return scene;
 }
 
 // -------------------------------------------------------------- world ----
+
+// Sync pooled fragment instances from the sim (v3.3.0). One draw call,
+// capped at 72 by the sim; tumble from fragment phase/spin.
+const fragTmpM = new THREE.Matrix4();
+const fragTmpQ = new THREE.Quaternion();
+const fragTmpE = new THREE.Euler();
+const fragTmpP = new THREE.Vector3();
+const fragTmpS = new THREE.Vector3();
+export function syncRockFragments(spaceScene, fragments) {
+  const mesh = spaceScene?.userData.rockFragments;
+  if (!mesh) return 0;
+  const n = Math.min(fragments.length, 72);
+  for (let i = 0; i < n; i++) {
+    const f = fragments[i];
+    fragTmpQ.setFromEuler(fragTmpE.set(f.phase, f.phase * 1.7, f.phase * 0.6));
+    fragTmpP.set(f.x, f.y, f.z);
+    fragTmpS.set(f.r, f.r * 0.8, f.r);
+    fragTmpM.compose(fragTmpP, fragTmpQ, fragTmpS);
+    mesh.setMatrixAt(i, fragTmpM);
+  }
+  mesh.count = n;
+  mesh.instanceMatrix.needsUpdate = true;
+  return n;
+}

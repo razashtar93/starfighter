@@ -3,7 +3,9 @@
 // game playable and dressed from the first frame. Pure builders: each
 // returns a THREE.Group and touches no game state.
 import * as THREE from 'three';
-import { textures, canvasTexture } from './gfx.js?v=3.2.3';
+import { textures, canvasTexture, gfxTime } from './gfx.js?v=3.3.0';
+import { ENGINE_ANCHORS_PROC, ENGINE_ANCHORS_REAL } from './config.js?v=3.3.0';
+export { ENGINE_ANCHORS_PROC, ENGINE_ANCHORS_REAL } from './config.js?v=3.3.0';
 
 export function glowTexture(inner, outer) {
   return canvasTexture(128, 128, (g) => {
@@ -17,6 +19,18 @@ export function glowTexture(inner, outer) {
 }
 
 // ---------------------------------------------------------------- ship ----
+export function applyEngineAnchors(ship, anchors) {
+  ship.userData.engineAnchors = anchors.map((a) => ({ ...a }));
+  ship.userData.trails.forEach((t, i) => {
+    const a = anchors[i];
+    t.glow.position.set(a.x, a.y, a.z + 0.45);
+    t.trail.position.set(a.x, a.y, a.z + 0.3);
+    t.nozzle.position.set(a.x, a.y, a.z + 0.06);
+    t.nozzleCore.position.set(a.x, a.y, a.z + 0.1);
+    t.light.position.set(a.x, a.y, a.z + 1.6);
+  });
+}
+
 export function buildPlayerShip() {
   const ship = new THREE.Group();
   const tex = textures();
@@ -91,10 +105,24 @@ export function buildPlayerShip() {
       map: trailTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
     }));
     glow.scale.set(4.4, 4.4, 1);
-    glow.position.set(2.6 * side, 0.15, 6.4);
+    glow.scale.set(5.2, 5.2, 1);
     ship.add(glow);
+    // Nozzle discs: bright exhaust face + white-hot core, kept visible
+    // when the real model swaps in (userData.keepVisible).
+    const nozzle = new THREE.Mesh(new THREE.CircleGeometry(1.05, 20),
+      new THREE.MeshBasicMaterial({ color: 0x1d7fe0, transparent: true, opacity: 0.95 }));
+    nozzle.userData.keepVisible = true;
+    ship.add(nozzle);
+    const nozzleCore = new THREE.Mesh(new THREE.CircleGeometry(0.55, 16),
+      new THREE.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.98 }));
+    nozzleCore.userData.keepVisible = true;
+    ship.add(nozzleCore);
+    const light = new THREE.PointLight(0x38bdf8, 150, 62, 1.9);
+    ship.add(light);
+    const trailGeo = new THREE.ConeGeometry(0.95, 11, 14, 6, true);
+    trailGeo.translate(0, -5.5, 0); // apex at origin: flame grows backward only
     const trail = new THREE.Mesh(
-      new THREE.ConeGeometry(0.85, 11, 14, 6, true),
+      trailGeo,
       new THREE.ShaderMaterial({
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
         side: THREE.DoubleSide,
@@ -115,9 +143,8 @@ export function buildPlayerShip() {
           }`,
       }));
     trail.rotation.x = -Math.PI / 2;
-    trail.position.set(2.6 * side, 0.15, 11.5);
     ship.add(trail);
-    trails.push({ glow, trail });
+    trails.push({ glow, trail, nozzle, nozzleCore, light, side });
   }
   // Navigation lights: red left, green right, blinking.
   const navL = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -135,10 +162,44 @@ export function buildPlayerShip() {
     strip.position.set(1.55 * side, 0.55, 0.8);
     ship.add(strip);
   }
-  const engineLight = new THREE.PointLight(0x38bdf8, 260, 85, 1.9);
-  engineLight.position.set(0, 0.4, 8.5);
-  ship.add(engineLight);
-  ship.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.userData.proc = true; } });
+  // Vapor cone (v3.3.0): translucent condensation shell that forms
+  // around the hull at transonic-feel speed IN ATMOSPHERE ONLY.
+  // world.js drives uAmount from zone+speed+quality; in space it is
+  // always zero (no air, no cone — Raz's rule).
+  const vaporCone = new THREE.Mesh(
+    new THREE.ConeGeometry(13.5, 22, 36, 6, true),
+    new THREE.ShaderMaterial({
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: { uAmount: { value: 0 }, uTime: gfxTime },
+      vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying vec3 vLocal;
+        void main(){ vUv = uv; vLocal = position;
+          vN = normalize(mat3(modelMatrix) * normal);
+          vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: `uniform float uAmount; uniform float uTime;
+        varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying vec3 vLocal;
+        void main(){
+          vec3 V = normalize(cameraPosition - vW);
+          float fres = pow(1.0 - abs(dot(normalize(vN), V)), 1.7);
+          float axial = smoothstep(0.02, 0.34, vUv.y) * (1.0 - smoothstep(0.78, 1.0, vUv.y));
+          float ang = atan(vLocal.x, vLocal.z);
+          float streaks = 0.82 + 0.18 * sin(ang * 14.0 + uTime * 22.0)
+            * sin(vUv.y * 26.0 - uTime * 30.0);
+          float a = uAmount * axial * streaks * (0.10 + fres * 0.5);
+          gl_FragColor = vec4(vec3(0.82, 0.92, 1.0), a);
+        }`,
+    }));
+  vaporCone.rotation.x = -Math.PI / 2; // apex forward (-Z), skirt aft
+  vaporCone.position.z = 3.5;
+  vaporCone.scale.set(1, 1, 0.68); // flatten vertically (local z -> world y)
+  vaporCone.visible = false;
+  vaporCone.renderOrder = 6;
+  vaporCone.userData.keepVisible = true;
+  ship.add(vaporCone);
+  ship.traverse((o) => {
+    if (o.isMesh && !o.userData.keepVisible) { o.castShadow = true; o.userData.proc = true; }
+  });
   // Shield bubble: fresnel shell that ripples when a hit lands on shields.
   const shieldBubble = new THREE.Mesh(new THREE.SphereGeometry(11.5, 24, 16),
     new THREE.ShaderMaterial({
@@ -161,8 +222,31 @@ export function buildPlayerShip() {
     }));
   shieldBubble.scale.set(1, 0.72, 1.25);
   ship.add(shieldBubble);
-  ship.userData = { trails, navL, navR, engineLight, shieldBubble };
+  ship.userData = { trails, navL, navR, shieldBubble, vaporCone,
+    engineLights: trails.map((t) => t.light), engineAnchors: ENGINE_ANCHORS_PROC };
+  applyEngineAnchors(ship, ENGINE_ANCHORS_PROC);
   return ship;
+}
+
+// Per-frame engine/nav animation. Side engines only: glow, blue flame,
+// nozzle face and point light per nacelle; the center trapezoid stays
+// dark in normal flight (dormant hyperspace engine, v3.3.0).
+export function animateEngineFx(ship, t, throttle) {
+  const { trails, navL, navR } = ship.userData;
+  const flicker = 0.85 + Math.sin(t * 31) * 0.1 + Math.random() * 0.08;
+  for (const { glow, trail, nozzle, nozzleCore, light } of trails) {
+    const gs = 3.4 + throttle * 3.6 * flicker;
+    glow.scale.set(gs, gs, 1);
+    glow.material.opacity = 0.55 + throttle * 0.45;
+    trail.scale.set(1.15, 0.35 + throttle * 1.05, 1.15);
+    trail.material.uniforms.uOpacity.value = 0.16 + throttle * 0.5;
+    nozzle.material.opacity = 0.55 + throttle * 0.45;
+    nozzleCore.material.opacity = 0.6 + throttle * 0.4;
+    light.intensity = (60 + throttle * 240) * flicker;
+  }
+  const blink = (t % 1.4) < 0.16 ? 1 : 0.25;
+  navL.material.opacity = blink;
+  navR.material.opacity = blink;
 }
 
 export function buildDrone() {

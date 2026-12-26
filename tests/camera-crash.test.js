@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {
   CHASE, wrapAngle, deadzoneAngleStep, headingBasis,
   createChaseCamera, snapChaseCamera, chaseCameraStep,
-} from '../src/camera.js?v=3.2.3';
+} from '../src/camera.js?v=3.3.0';
 import {
   createSim, stepSim, jumpToPhase, terrainImpact, surfaceHeight,
-} from '../src/sim.js?v=3.2.3';
+} from '../src/sim.js?v=3.3.0';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 function run(sim, input, seconds) {
@@ -89,7 +89,7 @@ test('crash: diving into the ground destroys the ship and ends the game', () => 
     x: 240, z: -420, y: surfaceHeight(240, -420) + 60,
     pitch: -1.0, yaw: 0, throttle: 1, speed: 120,
   });
-  run(sim, idle, 1.5);
+  run(sim, { ...idle, steerY: -1 }, 1.5); // held dive (release auto-levels)
   assert.equal(sim.over, 'defeat');
   assert.equal(sim.defeatReason, 'crash');
   assert.equal(sim.player.hull, 0);
@@ -104,7 +104,7 @@ test('crash: diving into the ground destroys the ship and ends the game', () => 
 test('crash: head-on into a mountain at speed is fatal (Raz bug)', () => {
   const sim = createSim();
   jumpToPhase(sim, 2);
-  // Peak near (-840, 870) rises to ~181; fly level into its slope.
+  // Eroded peak near (-850, 950) rises to ~178; fly level into its slope.
   Object.assign(sim.player, { x: -840, z: 1130, y: 130, pitch: 0, yaw: 0, throttle: 0.8, speed: 100 });
   for (let i = 0; i < 60 * 5 && !sim.over; i++) {
     stepSim(sim, idle, 1 / 60);
@@ -115,12 +115,13 @@ test('crash: head-on into a mountain at speed is fatal (Raz bug)', () => {
 });
 
 test('crash: swept segment cannot tunnel through a peak in one step', () => {
+  // Eroded range near (-850, 950) peaks ~178 (v3.3.0 terrain).
   const hit = terrainImpact(
-    { x: -840, y: 130, z: 1000 }, { x: -840, y: 130, z: 740 },
-    { x: 0, y: 0, z: -120 });
+    { x: -840, y: 130, z: 1130 }, { x: -840, y: 130, z: 800 },
+    { x: 0, y: 0, z: -160 });
   assert.ok(hit, 'contact found along the segment');
   assert.ok(hit.fatal, `head-on impact is fatal (${hit.impactSpeed.toFixed(1)} u/s)`);
-  assert.ok(hit.z > 740 && hit.z < 1000, 'contact at the slope, not past the peak');
+  assert.ok(hit.z > 800 && hit.z < 1130, 'contact at the slope, not past the peak');
 });
 
 test('crash: diving into the sea is fatal; gentle scrape only damages', () => {

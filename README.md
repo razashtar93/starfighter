@@ -1,7 +1,7 @@
 # Starfighter: Guardians of Verdania 🚀
 
 A third-person 3D fighter-spaceship game for the phone browser, with a
-story told in chapters. **Version 3.2.3** (local, unpublished — HUD layout choice pending).
+story told in chapters. **Version 3.3.0** (local, unpublished — awaiting Raz's approval; live is 3.2.3).
 
 **The story.** Humanity spread across the galaxy; its forces are
 color-coded — the **Blue Watch** guards the colonies, Green is the galactic
@@ -16,7 +16,9 @@ Rio jumps there by hyperspace (the trapezoid stern engine) and finds a
 siphon towers, guarded by a crescent cruiser and an organic mothership.
 Rio does not know it is only a vanguard… until the final signal.
 
-**Weapons.** Intake lasers (hold FIRE) and the magnetic **energy ball**:
+**Weapons.** Intake lasers (hold FIRE; they also break asteroids —
+HP scales with rock size, fragments drift and can damage you, so fire
+carves a path through the belt) and the magnetic **energy ball**:
 press PULSE once to charge (wave core → engines, ball forms ahead),
 press again to release. It bursts on impact, stuns Gorgak and drops
 shields. A charged ball cannot be held — after 5 seconds (with warning)
@@ -31,9 +33,9 @@ lasers, ball overcharge, shield, engine/Arrowheads), persisted locally.
 down) → 3. Heart of the Fields (shielded siphon tower + crescent cruiser)
 → 4. Return to Orbit → 5. The Devourer (organic mothership boss).
 
-**Version 3.2.3** — shown small in the bottom-left corner of the menu only
+**Version 3.3.0** — shown small in the bottom-left corner of the menu only
 (hidden in play; small inside the mission/pause panels), and
-used as the cache-bust (`?v=3.2.3`) on the entry script, vendor bundles,
+used as the cache-bust (`?v=3.3.0`) on the entry script, vendor bundles,
 every relative module import and every model/texture URL. A test fails if
 any of these disagree. To bump: update the label in `index.html`,
 `VERSION` in `src/config.js`, and every `?v=` in `index.html`, `src/*.js`
@@ -51,7 +53,7 @@ python3 -m http.server 8000
 
 Then open **http://localhost:8000/** — you should see the
 STARFIGHTER menu with the Blue Arrow orbiting above Verdania, and
-"Version 3.2.3" in the bottom-left corner. (This game lives in its own
+"Version 3.3.0" in the bottom-left corner. (This game lives in its own
 repo, `razashtar93/starfighter`, with `index.html` at the repo root;
 it used to live under `ashtar-blasters/star-fighter/`.)
 
@@ -90,6 +92,10 @@ Modules split by concern, dependencies one-way, no cycles (tested):
   Three.js; unit-tested in Node.
 - `src/enemy-fire.js` — enemy bolt fire: cooldowns and staggered
   triple-bursts for heavies (boss/tower/crescent/brute).
+- `src/asteroids.js` — destructible asteroids: HP/damage, fragment
+  debris (capped at 72), ship/fragment collision, laser-vs-rock.
+- `src/sky-fx.js` — atmosphere effects controller: crepuscular rays +
+  vapor cone state/quality gating (cone is planet-only, never space).
 - `src/missions.js` — current chapter, objective marker (patrol first,
   gate once clear), enemy display names.
 - `src/attitude.js` — Ladder HUD math: pitch ladder, bank arc, heading
@@ -143,8 +149,10 @@ Modules split by concern, dependencies one-way, no cycles (tested):
 - `assets/` — CC0 models/textures/music; see `ASSETS.md` for provenance.
 - `index.html` — markup + CSS, safe-area-inset offsets everywhere.
 
-Invariants: sim is the single source of truth; terrain height/biome are
-pure functions shared by mesh/placement/collision; HUD/controls show only
+Invariants: sim is the single source of truth; terrain height is baked
+into a node grid (`TERRAIN_GRID`) and `terrainHeight()` interpolates the
+exact triangles the mesh renders, so collision and visuals are the same
+surface; HUD/controls show only
 in gameplay and are semi-transparent; hidden tab pauses game + music;
 cancelled touches never stick; pixel ratio capped, scenery instanced.
 
@@ -196,8 +204,12 @@ Terrain/sky/water/particles/effects/SFX are procedural.
 
 ## Graphics & performance
 
-PBR materials with PMREM environment probes, baked AO in terrain vertex
-colors, real-time sun shadows on the planet (tight player-following
+PBR materials with PMREM environment probes, hydraulic-erosion terrain
+(domain-warped ridged crests, carved gullies, strata bands, slope-aware
+snow; baked grid, exact collision), crepuscular ray shafts over the
+ridges and a vapor cone at high speed in atmosphere only (both
+quality-gated; the adaptive governor sheds them on the low tier),
+baked AO in terrain vertex colors, real-time sun shadows on the planet (tight player-following
 camera; off on Low), LOD (detailed near / impostor far / culled props,
 reassigned a few times a second), instancing for asteroids/trees/props,
 shader water (waves/fresnel/foam), sky shader, atmosphere shell, bloom
@@ -225,7 +237,7 @@ cd starfighter
 node --test
 ```
 
-65 tests: flight model (pitch/yaw/bank, auto-level, velocity aligned
+95 tests: flight model (pitch/yaw/bank, auto-level, velocity aligned
   with the nose, throttle never-zero, turn radius), camera always
   behind the ship in climb/dive/turn,
 magnetic energy ball (press to charge, press to release; 5s safe discharge)
@@ -266,7 +278,7 @@ Frame times there are SwiftShader (software GL), not phone performance.
 ## Publishing
 
 Static hosting via GitHub Pages from this repo's root:
-`https://razashtar93.github.io/starfighter/?v=3.2.3` (repo
+`https://razashtar93.github.io/starfighter/?v=3.3.0` (repo
 `razashtar93/starfighter`; the `?v=` must match the menu label).
 Publishing needs Raz's approval per push. **Binary assets** (22 `.glb`
 models ≈ 3.4 MB, music `.ogg` ≈ 0.8 MB, 3 texture JPEGs) cannot go through
@@ -276,10 +288,10 @@ one approval card per push batch, so plan for several cards (models first,
 then music/textures, then code), and warn Raz before the first card
 appears. Upload assets before/with the code that references them, enable
 Pages (Settings → Pages → deploy from `main`, root) on first publish, then
-reload the published URL until the menu shows "Version 3.2.3" before
+reload the published URL until the menu shows "Version 3.3.0" before
 asking Raz to test (Pages + phone caches lag).
 
-Version history note: 3.2.3 (local, unpublished) = HUD declutter: attitude ladder in a small side circle, mission collapsed tap-to-open (pauses while reading), version menu-only, throttle clear of mission panel, labels de-stack by real width; four full-HUD layout options in qa/model-options/hud-layouts/ await Raz's choice before finalizing arrangement; 3.2.2 = campaign balance (interceptor patrols in chapters 2/4, boss fire 1.0-1.5s / bolt 6, planet triple-fire staggered, Ladder HUD attitude indicator; measured with qa/balance.mjs bot, tests/balance.test.js); 3.2.1 = iOS zoom lock (Safari ignores
+Version history note: 3.3.0 (local, unpublished) = hydraulic-erosion mountains (baked terrain grid, collision = rendered triangles) + crepuscular rays + atmosphere-only vapor cone + destructible asteroids with fragment debris + side-engine thrust fix (glow/flame/nozzle/light on the real nacelles; center trapezoid dormant in normal flight); 3.2.3 = HUD layout D right instrument column (attitude ladder in a small side circle, mission collapsed tap-to-open, version menu-only, throttle clear of mission panel, labels de-stack); 3.2.2 = campaign balance (interceptor patrols in chapters 2/4, boss fire 1.0-1.5s / bolt 6, planet triple-fire staggered, Ladder HUD attitude indicator; measured with qa/balance.mjs bot, tests/balance.test.js); 3.2.1 = iOS zoom lock (Safari ignores
 user-scalable=no; touch-action + gesture/double-tap guards, menus stay
 scrollable) + chapter 1 is four waves (was 7 ships, cleared in seconds,
 so the upgrade screen popped immediately); 3.2.0 = own-repo move + telemetry/autopilot

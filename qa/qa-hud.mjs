@@ -99,8 +99,8 @@ for (let i = 0; i < 60; i++) {
   await sleep(500);
 }
 check('page booted', await evaluate('!!window.__starfighter'));
-check('version 3.2.3 on menu', await evaluate(
-  `document.getElementById('version').textContent.includes('3.2.3') &&
+check('version 3.3.0 on menu', await evaluate(
+  `document.getElementById('version').textContent.includes('3.3.0') &&
    !document.getElementById('version').hidden`));
 for (let i = 0; i < 90; i++) {
   if (await evaluate(`!document.getElementById('playBtn').disabled`).catch(() => false)) break;
@@ -183,7 +183,7 @@ await evaluate(`document.getElementById('missionPauseBtn').click()`);
 await sleep(300);
 check('mission pause hands off to pause overlay with version', await evaluate(
   `!document.getElementById('pauseOverlay').hidden &&
-   document.getElementById('pauseVersion').textContent.includes('3.2.3') &&
+   document.getElementById('pauseVersion').textContent.includes('3.3.0') &&
    document.getElementById('pauseMission').textContent.length > 5`));
 await shot('hud-pause-v323.png');
 check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));

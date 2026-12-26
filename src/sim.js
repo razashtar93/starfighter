@@ -1,9 +1,11 @@
 // Pure simulation: GTA-plane flight, lasers, energy ball, drones, missions.
 // No DOM, no Three.js — unit-testable in Node. Renderer only reads this.
-import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.2.3';
-import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.3';
-import { enemyFire } from './enemy-fire.js?v=3.2.3';
-export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.2.3';
+import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from './config.js?v=3.3.0';
+import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.3.0';
+import { enemyFire } from './enemy-fire.js?v=3.3.0';
+import { damageAsteroid, stepAsteroids, laserVsAsteroids } from './asteroids.js?v=3.3.0';
+export { damageAsteroid, ROCK_FRAGMENT_CAP } from './asteroids.js?v=3.3.0';
+export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.3.0';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -87,7 +89,7 @@ export function createSim(upgrades = emptyUpgrades()) {
       shieldDelay: 0, laserCd: 0, hurtFlash: 0, shieldFlash: 0,
       // Energy ball state machine: idle -> charging -> charged -> cooldown.
       ballState: 'idle', ballCharge: 0, ballHold: 0, ballCd: 0, ballWarned: false,
-      scrapeCd: 0,
+      scrapeCd: 0, asteroidCd: 0,
     },
     stats: statsForUpgrades(upgrades),
     drones: Array.from({ length: 6 }, (_, i) => ({
@@ -101,6 +103,7 @@ export function createSim(upgrades = emptyUpgrades()) {
     lasers: [],   // player projectiles
     bolts: [],    // enemy projectiles
     asteroids: asteroidField(),
+    rockFragments: [], // destructible-asteroid debris (v3.3.0), capped
     lockId: null,
     events: [],
     banner: null,
@@ -109,8 +112,8 @@ export function createSim(upgrades = emptyUpgrades()) {
   return sim;
 }
 
-export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.2.3';
-import { currentMission } from './missions.js?v=3.2.3';
+export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.3.0';
+import { currentMission } from './missions.js?v=3.3.0';
 
 function setBanner(sim, title, detail) {
   sim.banner = { title, detail, until: sim.time + 4.2 };
@@ -417,6 +420,13 @@ function stepBallCharge(sim, dt) {
   }
 }
 function ballImpact(sim, ball) {
+  if (sim.zone === 'space') {
+    for (const rock of sim.asteroids) {
+      if (rock.alive !== false && dist3(ball, rock) < sim.stats.ballBlastRadius + rock.r) {
+        damageAsteroid(sim, rock, sim.stats.ballDamage, rock);
+      }
+    }
+  }
   sim.events.push({ type: 'ballImpact', x: ball.x, y: ball.y, z: ball.z,
     radius: sim.stats.ballBlastRadius });
   for (const e of sim.enemies) {
@@ -621,18 +631,7 @@ export function stepSim(sim, input, dt) {
       p.x *= s; p.y *= s; p.z = (p.z + 60) * s - 60;
       sim.events.push({ type: 'boundWarning' });
     }
-    for (const rock of sim.asteroids) {
-      const dd = Math.hypot(p.x - rock.x, p.y - rock.y, p.z - rock.z);
-      if (dd < rock.r + 4) {
-        damagePlayer(sim, 9);
-        const push = (rock.r + 14) / Math.max(dd, 0.1);
-        p.x = rock.x + (p.x - rock.x) * push;
-        p.y = rock.y + (p.y - rock.y) * push;
-        p.z = rock.z + (p.z - rock.z) * push;
-        sim.events.push({ type: 'crash' });
-        break;
-      }
-    }
+    stepAsteroids(sim, dt, damagePlayer);
   } else {
     const half = WORLD.planetSize / 2 - 60;
     p.x = clamp(p.x, -half, half);
@@ -669,6 +668,7 @@ export function stepSim(sim, input, dt) {
   }
   p.hurtFlash = Math.max(0, p.hurtFlash - dt * 2.4);
   p.scrapeCd = Math.max(0, p.scrapeCd - dt);
+  p.asteroidCd = Math.max(0, (p.asteroidCd || 0) - dt);
   p.laserCd -= dt;
   p.shieldFlash = Math.max(0, p.shieldFlash - dt * 2.8);
 
@@ -706,6 +706,8 @@ export function stepSim(sim, input, dt) {
       }
     }
     if (sim.zone === 'planet' && l.life > 0 && l.y < Math.max(terrainHeight(l.x, l.z), 0)) l.life = 0;
+    if (sim.zone === 'space' && l.life > 0
+      && laserVsAsteroids(sim, l, PLAYER.laserDamage)) l.life = 0;
   }
   compactAlive(sim.lasers);
 

@@ -1,15 +1,15 @@
 // Composition root: wires sim, world, input, audio and UI; runs the loop.
 // Owns screen flow, pause-on-interruption and zone-transition fades.
-import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim.js?v=3.2.3';
-import { createWorld } from './world.js?v=3.2.3';
-import { initInput, input, clearInput } from './input.js?v=3.2.3';
-import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades } from './ui.js?v=3.2.3';
-import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './audio.js?v=3.2.3';
-import { state } from './state.js?v=3.2.3';
-import { loadSave, saveSave } from './storage.js?v=3.2.3';
-import { PLAYER } from './config.js?v=3.2.3';
-import { createQualityGovernor, governorStep, QUALITY_TIERS } from './perf.js?v=3.2.3';
-import { createTelemetry, exposeTelemetry } from './telemetry.js?v=3.2.3';
+import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim.js?v=3.3.0';
+import { createWorld } from './world.js?v=3.3.0';
+import { initInput, input, clearInput } from './input.js?v=3.3.0';
+import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades } from './ui.js?v=3.3.0';
+import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './audio.js?v=3.3.0';
+import { state } from './state.js?v=3.3.0';
+import { loadSave, saveSave } from './storage.js?v=3.3.0';
+import { PLAYER } from './config.js?v=3.3.0';
+import { createQualityGovernor, governorStep, QUALITY_TIERS } from './perf.js?v=3.3.0';
+import { createTelemetry, exposeTelemetry } from './telemetry.js?v=3.3.0';
 
 const saved = loadSave();
 state.settings = saved.settings;

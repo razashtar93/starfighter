@@ -4,7 +4,8 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const SRC = ['config', 'camera', 'terrain', 'perf', 'sim', 'state', 'storage', 'audio', 'input', 'gfx', 'assets',
-  'procedural', 'scenes', 'enemy-models', 'planet-assets', 'effects', 'world', 'ui', 'telemetry', 'missions', 'main'];
+  'procedural', 'scenes', 'enemy-models', 'planet-assets', 'effects', 'world', 'ui', 'telemetry', 'missions', 'main',
+  'asteroids', 'sky-fx', 'attitude', 'enemy-fire'];
 
 test('module layout: split by concern, small composition root', () => {
   for (const name of SRC) {

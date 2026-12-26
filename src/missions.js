@@ -1,7 +1,7 @@
 // Mission lookup helpers: current chapter, objective marker target, and
 // enemy display names. Split from sim.js (800-line module cap); sim.js
 // re-exports these so existing imports keep working.
-import { MISSIONS, WORLD } from './config.js?v=3.2.3';
+import { MISSIONS, WORLD } from './config.js?v=3.3.0';
 
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 

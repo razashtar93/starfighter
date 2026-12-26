@@ -4,16 +4,17 @@
 // it. Static scenery is built in scenes.js, fallback hulls in
 // procedural.js, dressed capital models in enemy-models.js.
 import * as THREE from 'three';
-import { terrainHeight, hash2, LOD, lodLevel } from './config.js?v=3.2.3';
-import { textures, envTexture, createPostFX, gfxTime, sunDirection } from './gfx.js?v=3.2.3';
-import { loadModels, makeModel, instancedPart, modelReady, loadedModelCount, modelSource } from './assets.js?v=3.2.3';
-import { buildPlayerShip, buildDrone, buildFighter, buildTurret, buildBoss } from './procedural.js?v=3.2.3';
-import { buildSpaceScene, buildPlanetScene } from './scenes.js?v=3.2.3';
-import { buildSiphonTower, buildCrescent, buildCapitalShip } from './enemy-models.js?v=3.2.3';
-import { createFx } from './effects.js?v=3.2.3';
-import { createChaseCamera, snapChaseCamera, chaseCameraStep } from './camera.js?v=3.2.3';
-import { runPrewarmSteps } from './perf.js?v=3.2.3';
-import { applyPlanetAssets } from './planet-assets.js?v=3.2.3';
+import { terrainHeight, hash2, LOD, lodLevel } from './config.js?v=3.3.0';
+import { textures, envTexture, createPostFX, gfxTime, sunDirection } from './gfx.js?v=3.3.0';
+import { loadModels, makeModel, instancedPart, modelReady, loadedModelCount, modelSource } from './assets.js?v=3.3.0';
+import { buildPlayerShip, buildDrone, buildFighter, buildTurret, buildBoss, applyEngineAnchors, ENGINE_ANCHORS_REAL, animateEngineFx } from './procedural.js?v=3.3.0';
+import { buildSpaceScene, buildPlanetScene, syncRockFragments } from './scenes.js?v=3.3.0';
+import { buildSiphonTower, buildCrescent, buildCapitalShip } from './enemy-models.js?v=3.3.0';
+import { createFx } from './effects.js?v=3.3.0';
+import { createChaseCamera, snapChaseCamera, chaseCameraStep } from './camera.js?v=3.3.0';
+import { runPrewarmSteps } from './perf.js?v=3.3.0';
+import { applyPlanetAssets } from './planet-assets.js?v=3.3.0';
+import { createAtmosphereFx } from './sky-fx.js?v=3.3.0';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
@@ -44,6 +45,7 @@ export function createWorld(canvas) {
   const enemyPool = new Map(); // kind -> reusable meshes (no clone spikes on spawn)
   const seenEnemies = new Set(); // reused every frame, no allocation
   const chase = createChaseCamera(); // deadzone frame, see camera.js
+  const atmosphereFx = createAtmosphereFx(ship); // rays + vapor cone (v3.3.0)
   let shake = 0;
   let quality = 'auto'; // user setting: auto | low | medium | high
   let qualityTier = 0;  // auto tier: 0 balanced, 1 reduced, 2 low (perf.js)
@@ -91,6 +93,7 @@ export function createWorld(canvas) {
     if (!planetScene) {
       planetScene = buildPlanetScene(envPlanet);
       applyQualityToPlanet();
+      atmosphereFx.setQuality(quality, qualityTier, planetScene);
       if (assetsApplied) { applyPlanetAssets(planetScene); lodTimer = 0; }
       updatePlanetLod(sim.player);
     }
@@ -139,6 +142,7 @@ export function createWorld(canvas) {
     postEnabled = !lowTier();
     resize();
     applyQualityToPlanet();
+    atmosphereFx.setQuality(quality, qualityTier, planetScene);
     lodTimer = 0; // force LOD refresh at the new density
   }
   function setQuality(q) {
@@ -154,9 +158,7 @@ export function createWorld(canvas) {
   }
 
 
-  // --- LOD assignment -----------------------------------------------------
-  // Professionals don't draw detail nobody can see: near objects get the
-  // full mesh, far ones a cheap impostor, and tiny props are culled.
+  // --- LOD assignment: near = full mesh, far = impostor, tiny = culled.
   // Reassignment runs a few times a second, not per frame.
   let lodTimer = 0;
   let lastLodPos = { x: 1e9, y: 0, z: 0 };
@@ -166,23 +168,33 @@ export function createWorld(canvas) {
     if (!spaceScene) return;
     const u = spaceScene.userData;
     let near = 0, far = 0;
-    // Instance colors were set per asteroid index; after reassignment the
-    // color slot follows the slot, which is fine (tints are interchangeable).
+    const c = new THREE.Color();
     for (let i = 0; i < currentAsteroids.length; i++) {
       const rock = currentAsteroids[i];
+      if (rock.alive === false) continue; // broken: path carved open
       const d = Math.hypot(rock.x - player.x, rock.y - player.y, rock.z - player.z);
       const level = lodLevel(d, LOD.asteroidNear, LOD.asteroidFar);
+      const hpFrac = rock.maxHp ? Math.max(0, rock.hp / rock.maxHp) : 1;
+      const shrink = 0.8 + 0.2 * hpFrac; // chipped down as it takes hits
       tmpA.set(rock.x, rock.y, rock.z);
       tmpQ.setFromEuler(tmpE.set(rock.phase, rock.phase * 1.7, rock.phase * 0.6));
-      tmpB.set(rock.r, rock.r * (0.72 + hash2(i, 5) * 0.55), rock.r);
+      tmpB.set(rock.r * shrink, rock.r * shrink * (0.72 + hash2(i, 5) * 0.55), rock.r * shrink);
       tmpM.compose(tmpA, tmpQ, tmpB);
-      if (level === 0) u.rocksNear.setMatrixAt(near++, tmpM);
-      else u.rocksFar.setMatrixAt(far++, tmpM);
+      // Crack/damage tint: darker and hotter as HP falls, flash on hit.
+      const tint = 0.72 + hash2(i, 257) * 0.5;
+      const flash = rock.flash || 0;
+      c.setRGB(tint * (0.42 + 0.58 * hpFrac) + flash * 0.85,
+        tint * (0.4 + 0.55 * hpFrac) + flash * 0.32,
+        tint * 0.88 * (0.45 + 0.55 * hpFrac));
+      if (level === 0) { u.rocksNear.setMatrixAt(near, tmpM); u.rocksNear.setColorAt(near++, c); }
+      else { u.rocksFar.setMatrixAt(far, tmpM); u.rocksFar.setColorAt(far++, c); }
     }
     u.rocksNear.count = near;
     u.rocksFar.count = far;
     u.rocksNear.instanceMatrix.needsUpdate = true;
     u.rocksFar.instanceMatrix.needsUpdate = true;
+    if (u.rocksNear.instanceColor) u.rocksNear.instanceColor.needsUpdate = true;
+    if (u.rocksFar.instanceColor) u.rocksFar.instanceColor.needsUpdate = true;
   }
   function placeInstances(mesh, spots, player, near, far, place) {
     let n = 0;
@@ -394,6 +406,17 @@ export function createWorld(canvas) {
       } else if (ev.type === 'ballDischarge') {
         burst(ev.x, ev.y, ev.z, 90, 70, [0.8,0.93,1], [0.15,0.45,1], 0.9);
         flash(ev.x, ev.y, ev.z, 120);
+      } else if (ev.type === 'asteroidHit') {
+        // Rock chips: dust + sparks at the impact point.
+        emit(smokeSys, ev.x, ev.y, ev.z, 7, 13, [0.42, 0.38, 0.34], [0.2, 0.18, 0.16], 1.1, 5, 0.5, 8, 2);
+        burst(ev.x, ev.y, ev.z, 12, 42, [1, 0.8, 0.45], [0.7, 0.35, 0.12], 0.5);
+        lodTimer = 0; // refresh damage tint/shrink promptly
+      } else if (ev.type === 'asteroidBroken') {
+        emit(smokeSys, ev.x, ev.y, ev.z, 26, 24, [0.4, 0.36, 0.32], [0.16, 0.14, 0.13], 2.4, 9, 0.5, 13, 3);
+        lodTimer = 0;
+      } else if (ev.type === 'fragmentHit') {
+        burst(ev.x, ev.y, ev.z, 14, 46, [1, 0.85, 0.5], [1, 0.45, 0.15], 0.45);
+        shake = Math.max(shake, 0.35);
       } else if (ev.type === 'droneHit') {
         burst(ev.x, ev.y, ev.z, 8, 30, [1,0.85,0.45], [1,0.45,0.12], 0.4);
       } else if (ev.type === 'hit') {
@@ -437,21 +460,7 @@ export function createWorld(canvas) {
     else renderer.render(spaceScene, camera);
   }
 
-  function animateShipFx(sim, t, throttle) {
-    const { trails, navL, navR } = ship.userData;
-    const flicker = 0.85 + Math.sin(t * 31) * 0.1 + Math.random() * 0.08;
-    for (const { glow, trail } of trails) {
-      glow.scale.set(3.1 * throttle * flicker + 1.1, 3.1 * throttle * flicker + 1.1, 1);
-      trail.scale.set(0.8, 0.4 + throttle * 0.85, 0.8);
-      trail.material.uniforms.uOpacity.value = 0.1 + throttle * 0.34;
-    }
-    if (ship.userData.engineLight) {
-      ship.userData.engineLight.intensity = (50 + throttle * 150) * flicker;
-    }
-    const blink = (t % 1.4) < 0.16 ? 1 : 0.25;
-    navL.material.opacity = blink;
-    navR.material.opacity = blink;
-  }
+  const animateShipFx = (sim, t, throttle) => animateEngineFx(ship, t, throttle);
 
   function render(sim, dt) {
     ensureScenes(sim);
@@ -461,8 +470,7 @@ export function createWorld(canvas) {
     lodTimer -= dt;
     if (lodTimer <= 0) {
       lodTimer = 0.6;
-      // LOD reassignment loops thousands of instances and re-uploads the
-      // instance buffers — a classic spike. Skip it when barely moved.
+      // Skip LOD reassignment (instance buffer re-upload) when barely moved.
       const moved = Math.hypot(p.x - lastLodPos.x, p.y - lastLodPos.y, p.z - lastLodPos.z);
       if (moved > 36 || lastLodZone !== sim.zone) {
         lastLodPos = { x: p.x, y: p.y, z: p.z };
@@ -473,6 +481,8 @@ export function createWorld(canvas) {
     }
     const scene = sim.zone === 'space' ? spaceScene : planetScene;
     attachTo(scene);
+    atmosphereFx.update(sim, dt);
+    if (sim.zone === 'space') syncRockFragments(spaceScene, sim.rockFragments || []);
 
     ship.visible = sim.over !== 'defeat';
     ship.position.set(p.x, p.y, p.z);
@@ -610,13 +620,9 @@ export function createWorld(canvas) {
       u.sunLight.target.position.set(sx, 0, sz);
     }
 
-    // Chase camera (camera.js): the screen is a stable frame with a
-    // deadzone — the ship offsets/banks inside it when steering, and the
-    // frame itself only trails after it. Never rigidly locked to heading.
+    // Chase camera (camera.js): stable frame, ship offsets inside it.
     const portrait = camera.aspect < 1;
-    // Ship smaller in frame (Raz screenshot: hull filled the portrait
-    // screen, drones cut off). Portrait pulls farther back; the FOV
-    // below widens too, since a narrow aspect crops horizontal view.
+    // Portrait pulls farther back + wider FOV (narrow aspect crops view).
     chaseCameraStep(chase, p, dt, {
       back: portrait ? 68 : 30, up: portrait ? 21 : 10, portrait,
     });
@@ -664,7 +670,7 @@ export function createWorld(canvas) {
     };
   }
 
-  // --- Real CC0 assets: swap in when loaded, procedural stays as fallback.
+  // --- Real CC0 assets swap in when loaded; procedural is the fallback.
   let assetsApplied = false;
   function applyAssets() {
     if (assetsApplied || loadedModelCount() === 0) return;
@@ -674,9 +680,9 @@ export function createWorld(canvas) {
       ship.traverse((o) => { if (o.userData.proc) o.visible = false; });
       // Keep engine trails/nav/shield; move trails to the model tail.
       ship.add(playerModel);
-      for (const { glow, trail } of ship.userData.trails) {
-        glow.position.z = 13.5; trail.position.z = 20;
-      }
+      // Thrust emitters onto the real side nacelles (measured GLB
+      // bounds), NOT behind the center trapezoid (v3.3.0 fix).
+      applyEngineAnchors(ship, ENGINE_ANCHORS_REAL);
       ship.userData.navL.position.set(-13, 0.4, 4.8);
       ship.userData.navR.position.set(13, 0.4, 4.8);
     }
@@ -699,10 +705,10 @@ export function createWorld(canvas) {
         spaceScene.userData.rocksNear.geometry = rockPart.geometry;
       }
       const texLoader = new THREE.TextureLoader();
-      const rockColor = texLoader.load('assets/textures/rock-color.jpg?v=3.2.3');
+      const rockColor = texLoader.load('assets/textures/rock-color.jpg?v=3.3.0');
       rockColor.colorSpace = THREE.SRGBColorSpace;
       rockColor.wrapS = rockColor.wrapT = THREE.RepeatWrapping;
-      const rockNormal = texLoader.load('assets/textures/rock-normal.jpg?v=3.2.3');
+      const rockNormal = texLoader.load('assets/textures/rock-normal.jpg?v=3.3.0');
       rockNormal.wrapS = rockNormal.wrapT = THREE.RepeatWrapping;
       const rockMat = new THREE.MeshStandardMaterial({
         map: rockColor, normalMap: rockNormal, roughness: 0.96, metalness: 0.05,
@@ -713,9 +719,8 @@ export function createWorld(canvas) {
     }
     if (planetScene) { applyPlanetAssets(planetScene); lodTimer = 0; }
   }
-  // --- Prewarm: pay every construction/compile/upload cost on the menu,
-  // staggered across frames with progress, so gameplay has no spikes at
-  // chapter transitions, first boss sighting, or first explosion.
+  // --- Prewarm: construction/compile/upload costs paid on the menu,
+  // staggered with progress, so gameplay has no build spikes.
   let prewarmed = false;
   let prewarmTimings = {};
   async function prewarm(sim, onProgress = () => {}) {
@@ -784,6 +789,7 @@ export function createWorld(canvas) {
 
   return { renderer, camera, resize, setQuality, render, renderMenu, handleEvents, snapCamera, cameraInfo, project,
     assetsReady, explodeFx, prewarm, perfInfo, setQualityTier,
+    atmosphereInfo: () => atmosphereFx.info(planetScene),
     get quality() { return quality; },
     get modelsLoaded() { return loadedModelCount(); },
     modelSource };

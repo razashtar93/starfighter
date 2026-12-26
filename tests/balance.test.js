@@ -4,8 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSim, jumpToPhase, objectiveTarget, currentMission }
-  from '../src/sim.js?v=3.2.3';
-import { ENEMIES, MISSIONS } from '../src/config.js?v=3.2.3';
+  from '../src/sim.js?v=3.3.0';
+import { ENEMIES, MISSIONS } from '../src/config.js?v=3.3.0';
 import { runChapter } from '../qa/balance.mjs';
 
 test('boss tuning: slower fire, softer bolts (v3.2.2)', () => {

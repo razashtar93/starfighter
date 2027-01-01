@@ -7,16 +7,16 @@ import {
   VERSION, TERRAIN_GRID, terrainHeight, terrainNodeHeight, terrainErosionAt,
   terrainSlopeAt, biomeAt, asteroidField, vaporConeAmount, atmosphereQuality,
   ATMOSPHERE,
-} from '../src/config.js?v=3.3.0';
-import { surfaceHeight, terrainImpact } from '../src/terrain.js?v=3.3.0';
+} from '../src/content/config.js?v=3.4.0';
+import { surfaceHeight, terrainImpact } from '../src/sim/terrain.js?v=3.4.0';
 import { createSim, stepSim, damageAsteroid, ROCK_FRAGMENT_CAP }
-  from '../src/sim.js?v=3.3.0';
-import { ENGINE_ANCHORS_REAL, ENGINE_ANCHORS_PROC } from '../src/config.js?v=3.3.0';
+  from '../src/sim/sim.js?v=3.4.0';
+import { ENGINE_ANCHORS_REAL, ENGINE_ANCHORS_PROC } from '../src/content/config.js?v=3.4.0';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const idle = { steerX: 0, steerY: 0, fire: false };
 
-test('v3.3.0 version', () => assert.equal(VERSION, '3.3.0'));
+test('version is at least 3.3.1', () => assert.ok(VERSION >= '3.3.1', VERSION));
 
 test('terrain collision surface is exactly the rendered triangle surface', () => {
   const { segments, size, step } = TERRAIN_GRID;
@@ -51,7 +51,7 @@ test('terrain collision surface is exactly the rendered triangle surface', () =>
   assert.ok(hit, 'dive into the range registers');
   assert.ok(Math.abs(hit.surface - Math.max(terrainHeight(hit.x, hit.z), 1)) < 1e-9);
   // Mesh construction uses the same grid (source invariant).
-  const scenes = read('../src/scenes.js');
+  const scenes = read('../src/render/scenes.js');
   assert.ok(scenes.includes('TERRAIN_GRID'), 'mesh from baked grid');
   assert.ok(scenes.includes('indices[k++] = a; indices[k++] = c; indices[k++] = b;'),
     'mesh diagonal matches collision interpolation');
@@ -80,9 +80,9 @@ test('erosion features: gullies carve mountain flanks, fields survive', () => {
 });
 
 test('crepuscular rays: built from crest anchors, quality-gated', () => {
-  const gfx = read('../src/gfx.js');
-  const scenes = read('../src/scenes.js');
-  const world = read('../src/world.js');
+  const gfx = read('../src/render/gfx.js');
+  const scenes = read('../src/render/scenes.js');
+  const world = read('../src/render/world.js');
   assert.ok(gfx.includes('export function crepuscularRays'), 'ray shafts exist');
   assert.ok(gfx.includes('uCount') && gfx.includes('uIntensity'), 'ray uniforms gated');
   assert.ok(scenes.includes('crepuscularRays(rayAnchors)'), 'rays anchored on crests');
@@ -103,10 +103,10 @@ test('vapor cone: atmosphere only, speed threshold, quality-gated', () => {
   assert.equal(atmosphereQuality('low', 0).vaporCone, false);
   assert.equal(atmosphereQuality('auto', 2).vaporCone, false);
   assert.equal(atmosphereQuality('medium', 0).vaporCone, true);
-  const skyFx = read('../src/sky-fx.js');
+  const skyFx = read('../src/render/sky-fx.js');
   assert.ok(skyFx.includes('vaporConeAmount(sim.zone, sim.player.speed)'),
     'cone driven by zone + speed');
-  assert.ok(read('../src/procedural.js').includes('vaporCone'), 'cone shell on ship');
+  assert.ok(read('../src/render/models/procedural.js').includes('vaporCone'), 'cone shell on ship');
 });
 
 test('asteroids: HP by size, several laser hits break them', () => {
@@ -185,8 +185,8 @@ test('engines: thrust anchored on side nacelles, trapezoid dormant', () => {
   }
   assert.ok(ENGINE_ANCHORS_REAL[0].x < 0 && ENGINE_ANCHORS_REAL[1].x > 0);
   for (const a of ENGINE_ANCHORS_PROC) assert.ok(Math.abs(a.x) > 2);
-  const world = read('../src/world.js');
-  const proc = read('../src/procedural.js');
+  const world = read('../src/render/world.js');
+  const proc = read('../src/render/models/procedural.js');
   assert.ok(world.includes('applyEngineAnchors(ship, ENGINE_ANCHORS_REAL)'),
     'real model gets side-engine anchors');
   assert.ok(!world.includes('glow.position.z = 13.5'),

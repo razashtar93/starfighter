@@ -4,10 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { destackMarkers } from '../src/ui.js?v=3.3.0';
+import { destackMarkers } from '../src/ui/ui.js?v=3.4.0';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+const ui = readFileSync(new URL('../src/ui/ui.js', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
 test('mission collapsed by default, tap expands panel with pause + version', () => {

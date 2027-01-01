@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadSave, saveSave } from '../src/storage.js?v=3.3.0';
-import { state } from '../src/state.js?v=3.3.0';
+import { loadSave, saveSave } from '../src/platform/storage.js?v=3.4.0';
+import { state } from '../src/app/state.js?v=3.4.0';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -29,7 +29,7 @@ test('storage: first visit and corrupt data fall back safely', () => {
 test('every DOM id referenced by ui/main/input exists in index.html', () => {
   const html = read('../index.html');
   const ids = new Set([...html.matchAll(/ id="([\w-]+)"/g)].map((m) => m[1]));
-  for (const file of ['../src/ui.js', '../src/main.js', '../src/input.js']) {
+  for (const file of ['../src/ui/ui.js', '../src/main.js', '../src/platform/input.js']) {
     const src = read(file);
     for (const m of src.matchAll(/\$\('([\w-]+)'\)|getElementById\('([\w-]+)'\)/g)) {
       const id = m[1] || m[2];
@@ -49,11 +49,11 @@ test('phone interruptions pause cleanly: hidden tab, cancelled touch, music', ()
   assert.ok(main.includes('if (document.hidden) pauseGame();'));
   assert.ok(main.includes('pauseMusic();'), 'pause stops the music');
   assert.ok(main.includes('resumeMusic();'), 'resume restarts the music');
-  const input = read('../src/input.js');
+  const input = read('../src/platform/input.js');
   assert.ok(input.includes("addEventListener('touchcancel'"),
     'a cancelled touch cannot leave input stuck on');
   assert.ok(input.includes("addEventListener('blur'"), 'blur clears held input');
-  const audio = read('../src/audio.js');
+  const audio = read('../src/platform/audio.js');
   assert.ok(audio.includes('export function resumeMusic()'));
   assert.ok(audio.includes('observing-the-star.ogg'), 'recorded CC0 music loop, plays on silent');
 });

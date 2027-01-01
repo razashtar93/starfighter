@@ -1,7 +1,7 @@
 # Starfighter: Guardians of Verdania 🚀
 
 A third-person 3D fighter-spaceship game for the phone browser, with a
-story told in chapters. **Version 3.3.0** (local, unpublished — awaiting Raz's approval; live is 3.2.3).
+story told in chapters. **Version 3.4.0** (local, unpublished — awaiting Raz's approval; live is 3.3.0. Includes the unpublished 3.3.1 phone fixes plus opt-in remote telemetry, server not deployed yet).
 
 **The story.** Humanity spread across the galaxy; its forces are
 color-coded — the **Blue Watch** guards the colonies, Green is the galactic
@@ -33,12 +33,12 @@ lasers, ball overcharge, shield, engine/Arrowheads), persisted locally.
 down) → 3. Heart of the Fields (shielded siphon tower + crescent cruiser)
 → 4. Return to Orbit → 5. The Devourer (organic mothership boss).
 
-**Version 3.3.0** — shown small in the bottom-left corner of the menu only
+**Version 3.4.0** — shown small in the bottom-left corner of the menu only
 (hidden in play; small inside the mission/pause panels), and
-used as the cache-bust (`?v=3.3.0`) on the entry script, vendor bundles,
+used as the cache-bust (`?v=3.4.0`) on the entry script, vendor bundles,
 every relative module import and every model/texture URL. A test fails if
 any of these disagree. To bump: update the label in `index.html`,
-`VERSION` in `src/config.js`, and every `?v=` in `index.html`, `src/*.js`
+`VERSION` in `src/content/config.js`, and every `?v=` in `index.html`, `src/**/*.js`
 and `vendor/GLTFLoader.js` / `vendor/BufferGeometryUtils.js`.
 
 ## Run it locally (from a clean machine)
@@ -53,7 +53,7 @@ python3 -m http.server 8000
 
 Then open **http://localhost:8000/** — you should see the
 STARFIGHTER menu with the Blue Arrow orbiting above Verdania, and
-"Version 3.3.0" in the bottom-left corner. (This game lives in its own
+"Version 3.4.0" in the bottom-left corner. (This game lives in its own
 repo, `razashtar93/starfighter`, with `index.html` at the repo root;
 it used to live under `ashtar-blasters/star-fighter/`.)
 
@@ -79,60 +79,82 @@ without taking fire, and ripples visibly when a hit lands on it.
 
 ## Architecture
 
-Modules split by concern, dependencies one-way, no cycles (tested):
+Layered folders under `src/` (mechanical move from flat `src/`,
+2027-01-01; dependencies one-way, no cycles, layer rules enforced by
+`tests/modules.test.js`):
 
-- `src/config.js` — content/tuning as data: flight/magnetic energy ball (press to charge, press to release; 5s safe discharge)
+```
+src/main.js                 entry / composition root (wires layers)
+src/app/state.js            shared screen/settings state
+src/content/config.js       content + tuning as data (imports nothing)
+src/sim/                    pure simulation (no DOM, no Three.js)
+  sim, missions, enemy-fire, asteroids, terrain, camera, perf
+src/render/                 Three.js rendering; reads sim, never mutates it
+  world, scenes, effects, sky-fx, gfx
+src/render/models/          model loading + hull builders
+  assets, procedural, enemy-models, planet-assets
+src/ui/                     DOM UI + HUD (ui, attitude)
+src/platform/               browser APIs (input, audio, storage)
+src/observability/          telemetry + telemetry-client
+```
+
+Import rules: `sim/` imports only `content/` + `sim/`; `render/` and
+`ui/` may read `sim/` + `content/` but never each other; only
+`main.js` wires layers together. Where to change what is listed at
+the end of this section and under "How to change things" below.
+
+- `src/content/config.js` — content/tuning as data: flight/magnetic energy ball (press to charge, press to release; 5s safe discharge)
   types, missions, **story text** (intro/briefings/comms/ending), upgrades,
   deterministic terrain/biome functions, asteroid field, LOD bands.
-- `src/sim.js` — **pure simulation**: GTA-plane flight (smoothed stick,
+- `src/sim/sim.js` — **pure simulation**: GTA-plane flight (smoothed stick,
   pitch/yaw/bank, throttle with a hard minimum speed), lasers, magnetic energy ball (press to charge, press to release; 5s safe discharge)
   Arrowhead flock, Gorgak behaviors (scout/flyer/brute manta ships, mech
   walkers with mortar arcs, shielded siphon tower, enraging capital ship),
   Core Energy upgrades, story comms events, zone transitions. No DOM, no
   Three.js; unit-tested in Node.
-- `src/enemy-fire.js` — enemy bolt fire: cooldowns and staggered
+- `src/sim/enemy-fire.js` — enemy bolt fire: cooldowns and staggered
   triple-bursts for heavies (boss/tower/crescent/brute).
-- `src/asteroids.js` — destructible asteroids: HP/damage, fragment
+- `src/sim/asteroids.js` — destructible asteroids: HP/damage, fragment
   debris (capped at 72), ship/fragment collision, laser-vs-rock.
-- `src/sky-fx.js` — atmosphere effects controller: crepuscular rays +
+- `src/render/sky-fx.js` — atmosphere effects controller: crepuscular rays +
   vapor cone state/quality gating (cone is planet-only, never space).
-- `src/missions.js` — current chapter, objective marker (patrol first,
+- `src/sim/missions.js` — current chapter, objective marker (patrol first,
   gate once clear), enemy display names.
-- `src/attitude.js` — Ladder HUD math: pitch ladder, bank arc, heading
-  (cyan/amber, transparent; drawn by `src/ui.js`).
-- `src/camera.js` — pure chase camera: always behind+above the ship
+- `src/ui/attitude.js` — Ladder HUD math: pitch ladder, bank arc, heading
+  (cyan/amber, transparent; drawn by `src/ui/ui.js`).
+- `src/sim/camera.js` — pure chase camera: always behind+above the ship
   along its heading/pitch, looking along travel, with only a small
   lag/steer offset for feel (hard behind-ship constraint).
-- `src/terrain.js` — pure swept terrain/water impact (scrape vs fatal crash).
-- `src/perf.js` — adaptive quality governor (frame-time EMA + spikes,
+- `src/sim/terrain.js` — pure swept terrain/water impact (scrape vs fatal crash).
+- `src/sim/perf.js` — adaptive quality governor (frame-time EMA + spikes,
   tier step-down/up with hysteresis) and the staggered prewarm runner.
-- `src/assets.js` — loads the real CC0 glTF models, normalizes
+- `src/render/models/assets.js` — loads the real CC0 glTF models, normalizes
   scale/centering/orientation, extracts instanced geometry for
   trees/rocks/bushes. Procedural fallbacks stay if a model fails.
-- `src/world.js` — Three.js renderer + per-frame sync only: renderer/camera,
+- `src/render/world.js` — Three.js renderer + per-frame sync only: renderer/camera,
   mesh↔sim sync (ship, Arrowheads, enemies, projectiles), LOD assignment,
   quality tiers, chase camera, HUD projection. Reads the sim, never
   mutates it. (Split from a 2,029-line god file in the v3.0.0 audit.)
-- `src/scenes.js` — static zone construction: space sector (asteroid belt,
+- `src/render/scenes.js` — static zone construction: space sector (asteroid belt,
   sun/moon, gates) and Verdania surface (terrain, ocean, field patchwork,
   settlements, vegetation placement).
-- `src/procedural.js` — primitive-built fallback hulls (player ship, drone,
+- `src/render/models/procedural.js` — primitive-built fallback hulls (player ship, drone,
   fighter, turret, boss) shown until/unless glTF models load.
-- `src/enemy-models.js` — dressed capital models: siphon tower, crescent
+- `src/render/models/enemy-models.js` — dressed capital models: siphon tower, crescent
   cruiser, organic mothership (real hull + core/shield/glow/lights).
-- `src/effects.js` — pooled FX: particle systems, explosion kit (shader
+- `src/render/effects.js` — pooled FX: particle systems, explosion kit (shader
   fireball, shockwave, debris, light flash), energy-ball meshes, Arrowhead
   drone meshes. Pre-allocated ring buffers; the frame loop allocates
   nothing here.
-- `src/gfx.js` — procedural textures, shader water/sky, clouds, wind,
+- `src/render/gfx.js` — procedural textures, shader water/sky, clouds, wind,
   baked AO, bloom post.
-- `src/input.js` — joystick + FIRE/magnetic energy ball (press to charge, press to release; 5s safe discharge)
+- `src/platform/input.js` — joystick + FIRE/magnetic energy ball (press to charge, press to release; 5s safe discharge)
   held input on touchcancel/blur.
-- `src/audio.js` — synthesized SFX + recorded CC0 music loop.
-- `src/ui.js` — menu/settings/pause/end, semi-transparent HUD (small
+- `src/platform/audio.js` — synthesized SFX + recorded CC0 music loop.
+- `src/ui/ui.js` — menu/settings/pause/end, semi-transparent HUD (small
   mission chip in the corner, radio comms line), story/briefing/upgrade
   cards, markers, radar. Actions injected from `main.js`.
-- `src/telemetry.js` — observability: ring-buffer frame samples + event
+- `src/observability/telemetry.js` — observability: ring-buffer frame samples + event
   log (pure, no imports). Exposed as `window.__starfighterTelemetry`
   (`snapshot()`, `events`, `start()`/`stop()`/`clear()`,
   `toggleOverlay()`); per frame: position/yaw/pitch/roll/speed/velocity,
@@ -141,7 +163,19 @@ Modules split by concern, dependencies one-way, no cycles (tested):
   input, frame time. Events: chapter start, energy-ball
   charge/fire/discharge, crash, victory/defeat, quality step. Optional
   small transparent overlay with `?telemetry=1` (off by default).
-- `src/state.js`, `src/storage.js` — screen/settings state; localStorage
+- `src/observability/telemetry-client.js` — opt-in anonymous remote telemetry client
+  (v3.4.0): first-run "Help us improve" consent + Settings toggle,
+  allowlisted payload (<4 KB, ≤1 send/30 s, ≤20/session, final beacon),
+  coarse device classes derived on-device, allocation-free frame
+  histogram. Disabled until `TELEMETRY.endpoint` in `src/content/config.js`
+  points at the deployed Worker. Contract:
+  `telemetry/schema/payload-v1.md`; player promise: `PRIVACY.md`.
+- `telemetry/` — server side, separate from the game: Cloudflare
+  Worker + D1 (`server/src/`, `migrations/`), payload validator,
+  threshold alerts tool (`tools/alerts.mjs`, no LLM), deploy guide in
+  `telemetry/README.md`. Not deployed yet (needs Raz's free
+  Cloudflare account; no credit card).
+- `src/app/state.js`, `src/platform/storage.js` — screen/settings state; localStorage
   save (settings, best/wins, **upgrades + Core Energy**) with fallbacks.
 - `src/main.js` — composition root: story flow (intro → briefing → play →
   upgrades between chapters → ending), pause-on-interruption, fades.
@@ -158,33 +192,33 @@ cancelled touches never stick; pixel ratio capped, scenery instanced.
 
 ## How to change things
 
-- **Balance / weapons / flight feel** — numbers live in `src/config.js`
-  (`PLAYER`, `ENEMIES`, `WORLD`); rules live in `src/sim.js`. Add a test in
+- **Balance / weapons / flight feel** — numbers live in `src/content/config.js`
+  (`PLAYER`, `ENEMIES`, `WORLD`); rules live in `src/sim/sim.js`. Add a test in
   `tests/sim.test.js` for any rule change.
-- **Story text / chapters** — `STORY` and `MISSIONS` in `src/config.js`;
+- **Story text / chapters** — `STORY` and `MISSIONS` in `src/content/config.js`;
   delivery flow (intro → briefing → comms → ending) in `src/main.js`,
-  card rendering in `src/ui.js`.
+  card rendering in `src/ui/ui.js`.
 - **Player ship / drones / enemies (look)** — model files + fallback chains
-  in `src/assets.js` (`MODEL_FILES`); primitive fallbacks in
-  `src/procedural.js`; capital-ship dressing in `src/enemy-models.js`.
+  in `src/render/models/assets.js` (`MODEL_FILES`); primitive fallbacks in
+  `src/render/models/procedural.js`; capital-ship dressing in `src/render/models/enemy-models.js`.
   Record provenance/license in `ASSETS.md` and Settings credits.
-- **Planet / space scenery** — `src/scenes.js`; shared terrain height/biome
-  are pure functions in `src/config.js` (mesh, placement and collision all
+- **Planet / space scenery** — `src/render/scenes.js`; shared terrain height/biome
+  are pure functions in `src/content/config.js` (mesh, placement and collision all
   read the same source).
-- **Effects / explosions / energy ball visuals** — `src/effects.js`.
-- **Camera feel** — deadzone/offset/follow tuning in `src/camera.js`
+- **Effects / explosions / energy ball visuals** — `src/render/effects.js`.
+- **Camera feel** — deadzone/offset/follow tuning in `src/sim/camera.js`
   (`CHASE`); tests in `tests/camera-crash.test.js`.
 - **Flight calibration** — reference-game targets, before/after table
   and sources in `CALIBRATION.md`; invariants in
   `tests/calibration.test.js`. Autopilot playtest: `node qa/autopilot.mjs`
   (video + telemetry in `qa/autopilot-output/`, gitignored).
-- **Performance / lag** — prewarm steps in `src/world.js` (menu loading
-  bar), governor thresholds in `src/perf.js`, tier costs (pixel ratio /
+- **Performance / lag** — prewarm steps in `src/render/world.js` (menu loading
+  bar), governor thresholds in `src/sim/perf.js`, tier costs (pixel ratio /
   bloom / shadows) in `world.applyQuality`. Tests in `tests/perf.test.js`.
 - **HUD / menus / touch controls** — markup+CSS in `index.html`, behavior in
-  `src/ui.js` + `src/input.js`. Keep HUD panels ≤0.25 alpha (tested).
+  `src/ui/ui.js` + `src/platform/input.js`. Keep HUD panels ≤0.25 alpha (tested).
 - **Version bump** — menu label in `index.html`, `VERSION` in
-  `src/config.js`, every `?v=` in `index.html`, `src/*.js`, `vendor/*.js`;
+  `src/content/config.js`, every `?v=` in `index.html`, `src/**/*.js`, `vendor/*.js`;
   a test fails if any disagree.
 
 ## Assets (real models — see ASSETS.md for provenance)
@@ -226,7 +260,7 @@ Both have toggles in Settings. Audio starts on the Launch tap.
 
 ## Settings & dev mode
 
-Music, effects, vibration, graphics quality. Developer tools jump to the
+Music, effects, vibration, graphics quality, and the anonymous-telemetry opt-in toggle (off by default; see `PRIVACY.md`). Developer tools jump to the
 planet/boss/victory/defeat, toggle invincibility, full repair — used for
 QA of hard-to-reach screens.
 
@@ -237,13 +271,13 @@ cd starfighter
 node --test
 ```
 
-95 tests: flight model (pitch/yaw/bank, auto-level, velocity aligned
+113 tests: flight model (pitch/yaw/bank, auto-level, velocity aligned
   with the nose, throttle never-zero, turn radius), camera always
   behind the ship in climb/dive/turn,
 magnetic energy ball (press to charge, press to release; 5s safe discharge)
 flock formation/scatter, energy-ball charge/discharge/cooldown, upgrades, story completeness, mission chain through both
 zone transitions to victory, collisions, biomes, LOD, telemetry (ring buffer, stats, angle math),
-module structure,
+remote telemetry (consent gate, rate/payload caps, server validation allowlist, threshold alerts), module structure,
 version consistency, English-only UI, HUD transparency + corner chip,
 no-missile/no-boost/no-Beethoven, assets ledger, storage persistence
 (including upgrades), DOM-id coverage, interruption handling, dev mode.
@@ -275,10 +309,44 @@ summary). Needs the Playwright headless Chromium
 (`~/.cache/ms-playwright/...`, override with `CHROME=`) and `ffmpeg`.
 Frame times there are SwiftShader (software GL), not phone performance.
 
+**Keyboard/desktop QA** (`qa/qa-keyboard-desktop.mjs`) — plays the real
+path at desktop viewports (1440x900, 1024x640, 800x600) plus phone
+landscape/portrait with real CDP keyboard/mouse events: menu, story,
+hyperspace, briefing, chapter 1 with WASD/arrows/Space/E/R/F/Shift/Ctrl,
+pause/mission/settings, blur, dev-jump planet (High quality, for the
+black-square check) and boss, upgrade screen, defeat/victory. It asserts
+the visual nose direction and laser-bolt axis against velocity (the
+autopilot only measures sim coordinates — it missed the inverted visual
+pitch and sideways bolts Raz found on 2027-01-01), HUD overlaps, and no
+page errors. Screenshots in `qa/shots/keyboard-desktop/`.
+
+**Phone-profile harness** (`qa/qa-phone-profile.mjs`, v3.3.1) — the game
+is for phone hardware, so visual additions carry a hard budget. The
+harness runs the real game at a large-phone landscape viewport
+(932x430 CSS, DPR 2) with CDP CPU throttling (4x) and **fails** when a
+scene exceeds its budget: menu <=90 draw calls / 200k triangles, space
+<=260 / 0.6M, planet (medium quality, rays + vapor cone active)
+<=340 / 2.6M, JS heap <=150MB. The harness waits for the real models
+to apply before measuring (procedural fallback understates planet
+triangles ~15x); v3.3.1 also cut planet triangles by drawing the
+real alien-tree/bush/plant models in the near LOD band only and
+stopping alien trees casting shadows (planet 8.03M -> 1.71M tris,
+303 draw calls; menu 50/66k, space 104/80k, low tier 198/1.46M,
+heap 17MB — measured with real models applied). It also asserts the adaptive governor's
+low tier sheds rays, vapor cone and bloom. Raising a budget means
+editing `BUDGETS` in that file and stating the phone cost. Custom
+shaders are linted by `tests/v331.test.js`: no reversed `smoothstep`
+and no `pow()` of an unclamped possibly-negative base (GLSL undefined
+behavior — Apple GPUs can emit NaN/black where SwiftShader passes),
+ray shafts capped at 12/6/0 by quality with near fade + alpha
+clamp/discard. Real-device numbers: open the game with `?telemetry=1`
+on the phone — the overlay shows FPS, frame avg/p95, draw calls,
+triangles, quality/tier, pixel-ratio cap and post on/off.
+
 ## Publishing
 
 Static hosting via GitHub Pages from this repo's root:
-`https://razashtar93.github.io/starfighter/?v=3.3.0` (repo
+`https://razashtar93.github.io/starfighter/?v=3.4.0` (repo
 `razashtar93/starfighter`; the `?v=` must match the menu label).
 Publishing needs Raz's approval per push. **Binary assets** (22 `.glb`
 models ≈ 3.4 MB, music `.ogg` ≈ 0.8 MB, 3 texture JPEGs) cannot go through
@@ -288,10 +356,10 @@ one approval card per push batch, so plan for several cards (models first,
 then music/textures, then code), and warn Raz before the first card
 appears. Upload assets before/with the code that references them, enable
 Pages (Settings → Pages → deploy from `main`, root) on first publish, then
-reload the published URL until the menu shows "Version 3.3.0" before
+reload the published URL until the menu shows "Version 3.4.0" before
 asking Raz to test (Pages + phone caches lag).
 
-Version history note: 3.3.0 (local, unpublished) = hydraulic-erosion mountains (baked terrain grid, collision = rendered triangles) + crepuscular rays + atmosphere-only vapor cone + destructible asteroids with fragment debris + side-engine thrust fix (glow/flame/nozzle/light on the real nacelles; center trapezoid dormant in normal flight); 3.2.3 = HUD layout D right instrument column (attitude ladder in a small side circle, mission collapsed tap-to-open, version menu-only, throttle clear of mission panel, labels de-stack); 3.2.2 = campaign balance (interceptor patrols in chapters 2/4, boss fire 1.0-1.5s / bolt 6, planet triple-fire staggered, Ladder HUD attitude indicator; measured with qa/balance.mjs bot, tests/balance.test.js); 3.2.1 = iOS zoom lock (Safari ignores
+Version history note: 3.4.0 (local, unpublished) = opt-in anonymous remote telemetry (client + Cloudflare Worker/D1 server + threshold alerts + PRIVACY.md; endpoint empty/disabled until deployed) + keyboard/desktop playtest fixes (visual pitch sign — nose no longer points down in a climb; laser bolts aligned to velocity from the intake cannons instead of sideways stripes; keyboard throttle R/F/Shift/Ctrl actually accumulates; stray E/Space/Enter on story/pause/mission cards no longer queue or re-trigger buttons; Escape closes open panels before pausing; desktop throttle/FIRE overlap) on top of 3.3.1; 3.3.1 (local, unpublished) = phone-GPU shader safety (no reversed smoothstep / unclamped pow in custom shaders — undefined GLSL that can NaN to black on Apple GPUs), crepuscular-ray overdraw budget (12/6/0 shafts by quality, near fade, alpha clamp+discard), smaller vapor cone, menu hero fill light + player ship never frustum-culled (menu parts vanishing on the dark side of the orbit); 3.3.0 = hydraulic-erosion mountains (baked terrain grid, collision = rendered triangles) + crepuscular rays + atmosphere-only vapor cone + destructible asteroids with fragment debris + side-engine thrust fix (glow/flame/nozzle/light on the real nacelles; center trapezoid dormant in normal flight); 3.2.3 = HUD layout D right instrument column (attitude ladder in a small side circle, mission collapsed tap-to-open, version menu-only, throttle clear of mission panel, labels de-stack); 3.2.2 = campaign balance (interceptor patrols in chapters 2/4, boss fire 1.0-1.5s / bolt 6, planet triple-fire staggered, Ladder HUD attitude indicator; measured with qa/balance.mjs bot, tests/balance.test.js); 3.2.1 = iOS zoom lock (Safari ignores
 user-scalable=no; touch-action + gesture/double-tap guards, menus stay
 scrollable) + chapter 1 is four waves (was 7 ships, cleared in seconds,
 so the upgrade screen popped immediately); 3.2.0 = own-repo move + telemetry/autopilot

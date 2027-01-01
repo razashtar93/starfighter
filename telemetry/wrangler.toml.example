@@ -1,0 +1,38 @@
+# Copy to wrangler.toml (same folder) and fill in the D1 database_id
+# printed by `npx wrangler d1 create starfighter-telemetry`.
+# wrangler.toml itself is gitignored: account-specific ids stay local.
+# The READ_TOKEN secret is NOT set here — use:
+#   npx wrangler secret put READ_TOKEN
+# and store the same value in Secure Vault for the alerts tool.
+
+name = "starfighter-telemetry"
+main = "server/src/index.js"
+compatibility_date = "2026-12-26"
+workers_dev = true
+
+[vars]
+# CORS allowlist: only the published game origin may call the Worker
+# from a browser. (Non-browser clients can still POST junk; validation
+# + rate/daily caps bound that — see README "Security".)
+ALLOWED_ORIGIN = "https://razashtar93.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "starfighter-telemetry"
+database_id = "REPLACE_WITH_ID_FROM_WRANGLER_D1_CREATE"
+migrations_dir = "migrations"
+
+# Per-IP ingest rate limit (transient key, IP never stored):
+# at most 10 session reports per minute from one address — the client
+# itself sends at most 1 per 30 s, so real players never notice.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 10
+period = 60
+
+# Daily retention cleanup (deletes reports older than 90 days).
+[triggers]
+crons = ["17 3 * * *"]

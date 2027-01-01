@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>Starfighter: Guardians of Verdania 🚀</title>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=3.3.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=3.4.0" } }
 </script>
 <style>
   /* Safe-area insets: nothing interactive may hide under the notch or the
@@ -42,6 +42,7 @@
   #menu { background: linear-gradient(180deg, rgba(2,6,20,.55), rgba(2,6,20,.18) 45%, rgba(2,6,20,.78));
     display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
   .panel-overlay { background: rgba(2,6,20,.88); display: flex; align-items: center; justify-content: center; }
+  #settingsOverlay, #howOverlay, #telemetryConsentOverlay { z-index: 35; }
   .panel { width: min(560px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y;
     background: linear-gradient(165deg, #0b1530, #131c3d); border: 2px solid #22d3ee55;
     border-radius: 20px; padding: 20px 22px; box-shadow: 0 18px 60px rgba(0,0,0,.6); }
@@ -153,14 +154,14 @@
   #lockRing { position: absolute; left: 50%; top: 50%; width: 74px; height: 74px;
     transform: translate(-50%,-50%) rotate(45deg); border: 2px solid transparent; border-radius: 12px; }
   #lockRing.locked { border-color: rgba(248,113,113,.95); box-shadow: 0 0 14px rgba(248,113,113,.6); }
-  #banner { position: absolute; top: calc(var(--sat) + 158px); left: calc(var(--sal) + 12px);
+  #banner { position: absolute; top: calc(var(--sat) + 166px); left: calc(var(--sal) + 12px);
     max-width: min(320px, 52vw); background: rgba(2,10,24,.12);
     border-left: 3px solid rgba(250,204,21,.8); border-radius: 10px;
     padding: 7px 12px; pointer-events: none; }
   #bannerTitle { font-size: 15px; font-weight: 900; color: #fde68a; }
   #bannerDetail { font-size: 12.5px; margin-top: 1px; opacity: .95; }
   #comms { position: absolute; left: calc(var(--sal) + 12px);
-    top: calc(var(--sat) + 148px); max-width: min(320px, 52vw);
+    top: calc(var(--sat) + 166px); max-width: min(320px, 52vw);
     background: rgba(2,18,28,.12); border: 1px solid rgba(103,232,249,.22);
     border-radius: 10px; padding: 7px 12px; font-size: 13.5px; font-weight: 700;
     color: #cffafe; pointer-events: none; }
@@ -237,7 +238,7 @@
   #empBtn .cd { font-size: 12px; font-weight: 900; }
   /* Throttle slider: vertical, right edge above FIRE. Ship never stops. */
   #throttleWrap { position: absolute; right: calc(var(--sar) + 108px);
-    bottom: calc(var(--sab) + 118px); width: 54px; height: 132px;
+    bottom: calc(var(--sab) + 132px); width: 54px; height: 132px;
     pointer-events: auto; touch-action: none; border-radius: 27px;
     background: rgba(2,10,24,.12); border: 2px solid rgba(125,211,252,.26); }
   #throttleFill { position: absolute; left: 6px; right: 6px; bottom: 6px;
@@ -323,7 +324,7 @@
     <div id="objectiveDetail"></div>
     <div id="coreLine"></div>
     <div class="mission-actions">
-      <span id="missionVersion">Version 3.3.0</span>
+      <span id="missionVersion">Version 3.4.0</span>
       <button id="missionPauseBtn">❚❚ Pause</button>
       <button id="missionCloseBtn">Close</button>
     </div>
@@ -410,6 +411,9 @@
       <button id="sfxToggle" class="toggle">On</button></div>
     <div class="setting-row"><span>Vibration</span>
       <button id="vibrationToggle" class="toggle">On</button></div>
+    <div class="setting-row"><span>Share anonymous game data<br />
+      <small style="opacity:.75">Performance &amp; crash reports only. No name, email or location. See PRIVACY.md in the repo.</small></span>
+      <button id="telemetryToggle" class="toggle">Off</button></div>
     <div class="setting-row"><span>Graphics quality</span>
       <div class="seg" id="qualitySeg">
         <button data-q="low">Low</button><button data-q="auto">Auto</button><button data-q="high">High</button>
@@ -444,7 +448,7 @@
         <button id="pauseSettingsBtn" class="ghost">⚙ Settings</button>
         <button id="quitBtn" class="ghost">⌂ Main menu</button>
       </div>
-      <div id="pauseVersion">Version 3.3.0</div>
+      <div id="pauseVersion">Version 3.4.0</div>
     </div>
   </div>
 </section>
@@ -490,10 +494,30 @@
   </div>
 </section>
 
+<section id="telemetryConsentOverlay" class="overlay panel-overlay" hidden>
+  <div class="panel" role="dialog" aria-labelledby="telemetryConsentTitle">
+    <h2 id="telemetryConsentTitle">📡 Help us improve</h2>
+    <div class="help">
+      <p>Share <b>anonymous game data</b> so we can catch bugs and phone
+        performance problems on real devices?</p>
+      <p>Sent: game version, chapter, frame rate, draw calls, graphics
+        quality, errors, and coarse device type (for example
+        “iOS / Safari / Apple GPU”).</p>
+      <p><b>Never sent:</b> your name, email, location, or any ID that
+        follows you between sessions.</p>
+      <p>You can change your mind any time in ⚙ Settings.</p>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button id="telemetryConsentYesBtn" class="ghost" style="font-size:17px;padding:12px 34px">Share anonymous data</button>
+      <button id="telemetryConsentNoBtn" class="ghost">No thanks</button>
+    </div>
+  </div>
+</section>
+
 <div id="hyperspaceOverlay" hidden><div class="hs-streaks"></div>
   <div class="hs-text">HYPERSPACE<br />VERDANIA</div></div>
-<div id="version">Version 3.3.0</div>
+<div id="version">Version 3.4.0</div>
 
-<script type="module" src="./src/main.js?v=3.3.0"></script>
+<script type="module" src="./src/main.js?v=3.4.0"></script>
 </body>
 </html>

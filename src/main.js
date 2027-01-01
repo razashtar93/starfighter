@@ -1,15 +1,16 @@
 // Composition root: wires sim, world, input, audio and UI; runs the loop.
 // Owns screen flow, pause-on-interruption and zone-transition fades.
-import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim.js?v=3.3.0';
-import { createWorld } from './world.js?v=3.3.0';
-import { initInput, input, clearInput } from './input.js?v=3.3.0';
-import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades } from './ui.js?v=3.3.0';
-import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './audio.js?v=3.3.0';
-import { state } from './state.js?v=3.3.0';
-import { loadSave, saveSave } from './storage.js?v=3.3.0';
-import { PLAYER } from './config.js?v=3.3.0';
-import { createQualityGovernor, governorStep, QUALITY_TIERS } from './perf.js?v=3.3.0';
-import { createTelemetry, exposeTelemetry } from './telemetry.js?v=3.3.0';
+import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim/sim.js?v=3.4.0';
+import { createWorld } from './render/world.js?v=3.4.0';
+import { initInput, input, clearInput } from './platform/input.js?v=3.4.0';
+import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades, setMissionOpen, isMissionOpen } from './ui/ui.js?v=3.4.0';
+import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './platform/audio.js?v=3.4.0';
+import { state } from './app/state.js?v=3.4.0';
+import { loadSave, saveSave } from './platform/storage.js?v=3.4.0';
+import { PLAYER, VERSION, TELEMETRY } from './content/config.js?v=3.4.0';
+import { createQualityGovernor, governorStep, QUALITY_TIERS } from './sim/perf.js?v=3.4.0';
+import { createTelemetry, exposeTelemetry } from './observability/telemetry.js?v=3.4.0';
+import { createBrowserTelemetryClient, attachTelemetryHooks } from './observability/telemetry-client.js?v=3.4.0';
 
 const saved = loadSave();
 state.settings = saved.settings;
@@ -33,8 +34,23 @@ let fade = 0;          // 0..1 white fade for zone transitions
 let fadeDir = 0;
 const governor = createQualityGovernor(0); // adaptive auto quality (perf.js)
 const telemetry = createTelemetry(); // observability ring buffer (telemetry.js)
-exposeTelemetry(telemetry); // window.__starfighterTelemetry for QA/dev
+exposeTelemetry(telemetry); telemetry.setPerfInfo(() => world.perfInfo());
 if (new URLSearchParams(location.search).get('telemetry') === '1') telemetry.setOverlay(true);
+// Remote telemetry (opt-in, anonymous; PRIVACY.md). Disabled until the
+// Worker is deployed and TELEMETRY.endpoint is set in config.js.
+const remoteTelemetry = createBrowserTelemetryClient({
+  endpoint: TELEMETRY.endpoint, version: VERSION,
+  canvas: document.getElementById('game'),
+  context: () => {
+    const perf = world.perfInfo();
+    return { chapter: sim.phaseIndex + 1, zone: sim.zone,
+      quality: state.settings.quality, qualityTier: perf.qualityTier,
+      pixelRatioCap: perf.pixelRatioCap,
+      drawCalls: perf.drawCalls, triangles: perf.triangles };
+  },
+});
+attachTelemetryHooks(remoteTelemetry, { canvas: document.getElementById('game') });
+if (remoteTelemetry.consent === 'granted') state.settings.telemetry = true;
 
 let userGestured = false;
 window.addEventListener('pointerdown', () => { userGestured = true; }, { once: true });
@@ -52,12 +68,15 @@ function startGame() {
   sim.invincible = devInvincible;
   telemetry.recordEvent('chapter', { chapter: 0, mission: 'drones' }, sim.time);
   state.screen = 'playing';
+  if (isMissionOpen()) setMissionOpen(false, true); // restart from pause
+  missionPaused = false; clearInput(); // nothing carried in from menu/last run
   showScreen('playing');
   world.snapCamera(sim);
   input.throttle = sim.player.throttle;
   storyPaused = true;
   showIntro(() => showHyperspace(() => showBriefing('drones', () => {
     storyPaused = false;
+    clearInput(); // keys tapped while reading must not queue up
     showComms('BLUE WATCH: Gorgak scouts in the belt. Weapons free, Rio.');
     startMusic();
     sfx.objective();
@@ -101,6 +120,7 @@ function pauseGame() {
 function resumeGame() {
   if (state.screen !== 'paused') return;
   state.screen = 'playing';
+  clearInput(); // nothing pressed while paused may queue into flight
   showScreen('playing');
   resumeMusic();
   lastTime = performance.now();
@@ -133,6 +153,7 @@ const actions = {
   quitToMenu,
   freeFlight() {
     continueFreeFlight(sim);
+    clearInput();
     state.screen = 'playing';
     showScreen('playing');
     world.snapCamera(sim);
@@ -144,9 +165,10 @@ const actions = {
   story() { initAudio(state.settings); showIntro(() => {}); },
   upgradeContinue() {
     hideUpgrades();
+    clearInput();
     const next = pendingBriefing;
     pendingBriefing = null;
-    if (next) showBriefing(next, () => { storyPaused = false; });
+    if (next) showBriefing(next, () => { storyPaused = false; clearInput(); });
     else storyPaused = false;
   },
   settingsChanged() {
@@ -154,12 +176,24 @@ const actions = {
     governor.tier = 0; governor.sinceChange = 0;
     world.setQuality(state.settings.quality);
     applyMusicSetting();
+    // Settings toggle is the standing consent control; turning it on
+    // grants, turning it off after a grant revokes. An untouched
+    // first-run choice stays unasked.
+    if (state.settings.telemetry) remoteTelemetry.setConsent('granted');
+    else if (remoteTelemetry.consent === 'granted') remoteTelemetry.setConsent('denied');
+  },
+  telemetryConsent(granted) {
+    state.settings.telemetry = granted;
+    remoteTelemetry.setConsent(granted ? 'granted' : 'denied');
+    saveSave(state);
   },
   devJump(where) {
     initAudio(state.settings);
     document.getElementById('settingsOverlay').hidden = true;
     if (where === 'planet') jumpToPhase(sim, 2);
     else jumpToPhase(sim, 4);
+    clearInput();
+    missionPaused = false;
     state.screen = 'playing';
     showScreen('playing');
     world.snapCamera(sim);
@@ -191,8 +225,25 @@ const actions = {
 };
 
 initUi(actions, state.settings);
-initInput({ onPause: () => (state.screen === 'playing' ? pauseGame() : resumeGame()) });
+// Escape/P: close an open panel first (settings/help/mission), only
+// then toggle pause (else Escape in mission/settings misbehaved).
+function onPauseKey() {
+  const settings = document.getElementById('settingsOverlay');
+  const how = document.getElementById('howOverlay');
+  if (!settings.hidden) { settings.hidden = true; return; }
+  if (!how.hidden) { how.hidden = true; return; }
+  if (isMissionOpen()) { setMissionOpen(false); return; }
+  if (state.screen === 'playing') pauseGame();
+  else resumeGame();
+}
+initInput({ onPause: onPauseKey });
 showScreen('menu');
+// First-run opt-in prompt, only once a telemetry server exists
+// (?consent=1 forces it for QA screenshots).
+if (remoteTelemetry.shouldPrompt()
+  || new URLSearchParams(location.search).get('consent') === '1') {
+  document.getElementById('telemetryConsentOverlay').hidden = false;
+}
 // Prewarm on the opening screen so gameplay starts spike-free.
 {
   const playBtn = document.getElementById('playBtn');
@@ -255,6 +306,7 @@ function handleSimEvents() {
         showUpgrades(sim, pickUpgrade);
         break;
       case 'briefing':
+        remoteTelemetry.flush('chapter-complete');
         if (suppressBriefing) { suppressBriefing = false; break; }
         if (state.screen === 'playing' && !sim.over) {
           storyPaused = true;
@@ -263,7 +315,7 @@ function handleSimEvents() {
             pendingBriefing = ev.mission;
             showUpgrades(sim, pickUpgrade);
           } else {
-            showBriefing(ev.mission, () => { storyPaused = false; });
+            showBriefing(ev.mission, () => { storyPaused = false; clearInput(); });
           }
         }
         break;
@@ -278,10 +330,12 @@ function handleSimEvents() {
         world.snapCamera(sim);
         break;
       case 'victory':
+        remoteTelemetry.flush('victory');
         storyPaused = true;
         showEnding(() => { storyPaused = false; endGame(); });
         break;
       case 'defeat':
+        remoteTelemetry.flush('defeated');
         // Let the explosion play before the defeat panel covers it.
         if (state.screen === 'playing') setTimeout(() => { if (sim.over === 'defeat') endGame(); }, 1500);
         else endGame();
@@ -309,6 +363,8 @@ function frame(now) {
       stepSim(sim, input, dt);
       input.ball = false; // edge-triggered
       handleSimEvents();
+    } else {
+      input.ball = false; // a PULSE/E tap on a card never queues a charge
     }
     updateHud(sim, world);
     // Adaptive quality from real frame times (perf.js).
@@ -318,8 +374,11 @@ function frame(now) {
     }
   }
   world.render(sim, dt);
-  if (state.screen === 'playing')
+  if (state.screen === 'playing') {
     telemetry.sample(now / 1000, dt, rawDt * 1000, sim, world.camera.position, input);
+    remoteTelemetry.observe(rawDt * 1000); // histogram increment, no allocation
+    remoteTelemetry.tick(now);
+  }
 
   if (fadeDir !== 0) {
     fade += fadeDir * dt * 1.6;
@@ -334,5 +393,6 @@ window.__starfighter = {
   get sim() { return sim; },
   get state() { return state; },
   actions, input, world, governor, updateHud, qualityTiers: QUALITY_TIERS,
+  remoteTelemetry,
   step(dt, inp) { stepSim(sim, { ...input, ...inp }, dt); handleSimEvents(); },
 };

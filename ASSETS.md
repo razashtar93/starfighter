@@ -63,7 +63,7 @@ played as a media file, so it sounds even with the iPhone silent switch on.
 
 Terrain/planet/sky/water shaders, particles, explosion/EMP/shield effects,
 settler convoy rovers, capital-ship turret dressing, and all sound effects
-are generated in code (src/gfx.js, src/world.js, src/audio.js).
+are generated in code (src/render/gfx.js, src/render/world.js, src/platform/audio.js).
 
 ## v3.0.0 models (2026-12-24 design session)
 

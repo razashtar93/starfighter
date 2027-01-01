@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   QUALITY_TIERS, createQualityGovernor, governorStep,
-} from '../src/perf.js?v=3.3.0';
+} from '../src/sim/perf.js?v=3.4.0';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 function feed(gov, dt, seconds) {
@@ -59,7 +59,7 @@ test('governor: tab-switch gaps are ignored, not treated as lag', () => {
 });
 
 test('prewarm: menu builds/compiles everything before Launch unlocks', () => {
-  const world = read('../src/world.js');
+  const world = read('../src/render/world.js');
   const main = read('../src/main.js');
   const html = read('../index.html');
   assert.ok(world.includes('runPrewarmSteps'), 'staggered prewarm steps');
@@ -75,8 +75,8 @@ test('prewarm: menu builds/compiles everything before Launch unlocks', () => {
 });
 
 test('big explosions do not throw (shake owned by world, not effects)', () => {
-  const effects = read('../src/effects.js');
-  const world = read('../src/world.js');
+  const effects = read('../src/render/effects.js');
+  const world = read('../src/render/world.js');
   assert.ok(!/^\s*if \(big\) shake =/m.test(effects),
     'effects.js must not reference the world-owned shake variable');
   assert.ok(world.includes("if (ev.big) shake = Math.max(shake, 0.55)"),
@@ -84,6 +84,6 @@ test('big explosions do not throw (shake owned by world, not effects)', () => {
 });
 
 test('planet-assets module has no world-scope references', () => {
-  const src = read('../src/planet-assets.js');
+  const src = read('../src/render/models/planet-assets.js');
   assert.ok(!src.includes('lodTimer'), 'no lodTimer leak from the world split');
 });

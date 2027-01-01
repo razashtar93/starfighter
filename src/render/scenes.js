@@ -1,11 +1,11 @@
-// Zone scene construction: the space sector (asteroid belt, sun, moon,
-// gates) and the Verdania surface (terrain, ocean, fields, settlements).
+// Zone scene construction: space sector (belt, sun, moon, Verdania)
+// and the Verdania surface (terrain, ocean, fields, settlements).
 // Builders only assemble static scenery; per-frame sync lives in world.js.
 import * as THREE from 'three';
-import { WORLD, terrainHeight, biomeAt, fbm, hash2, LOD, TERRAIN_GRID, terrainErosionAt, ATMOSPHERE } from '../content/config.js?v=3.4.0';
+import { WORLD, terrainHeight, biomeAt, fbm, hash2, LOD, TERRAIN_GRID, terrainErosionAt, ATMOSPHERE } from '../content/config.js?v=3.5.0';
 import { textures, skyMaterial, waterMaterial, cloudLayer, addWind,
-  bakeVerticalAO, sunDirection, canvasTexture, crepuscularRays } from './gfx.js?v=3.4.0';
-import { glowTexture } from './models/procedural.js?v=3.4.0';
+  bakeVerticalAO, sunDirection, canvasTexture, crepuscularRays } from './gfx.js?v=3.5.0';
+import { glowTexture } from './models/procedural.js?v=3.5.0';
 
 export function planetTexture() {
   return canvasTexture(1024, 512, (g, w, h) => {
@@ -158,7 +158,7 @@ export function buildSpaceScene(sim, env) {
     new THREE.MeshStandardMaterial({ map: planetTex, bumpMap: planetBump, bumpScale: 4,
       emissive: 0xffffff, emissiveMap: planetTex, emissiveIntensity: 0.52,
       roughness: 0.62, metalness: 0.08, envMapIntensity: 0.5 }));
-  planet.position.set(-140, -880, -420);
+  planet.position.set(WORLD.planetCenter.x, WORLD.planetCenter.y, WORLD.planetCenter.z);
   scene.add(planet);
   // Separate cloud shell drifting over the surface.
   const cloudShellTex = canvasTexture(1024, 512, (g, w, h) => {
@@ -218,10 +218,6 @@ export function buildSpaceScene(sim, env) {
     });
     scene.add(mesh);
   }
-  // Descent gate.
-  const gate = buildGate(0x22d3ee);
-  gate.position.set(WORLD.descentGate.x, WORLD.descentGate.y, WORLD.descentGate.z);
-  scene.add(gate);
   // Destructible-asteroid fragments (v3.3.0): one pooled instanced draw,
   // capped at 72 in the sim; world.js syncs matrices from sim fragments.
   const rockFragments = new THREE.InstancedMesh(
@@ -230,35 +226,10 @@ export function buildSpaceScene(sim, env) {
   rockFragments.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   rockFragments.count = 0;
   scene.add(rockFragments);
-  scene.userData = { planet, cloudShell, moon, gate, rocksNear, rocksFar, rockFragments };
+  scene.userData = { planet, cloudShell, moon, atmosphere, rocksNear, rocksFar, rockFragments };
   return scene;
 }
 
-export function buildGate(color) {
-  const g = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(38, 2.2, 10, 48),
-    new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.3, emissive: color, emissiveIntensity: 0.35 }));
-  g.add(ring);
-  const inner = new THREE.Mesh(new THREE.TorusGeometry(32, 0.9, 8, 48),
-    new THREE.MeshBasicMaterial({ color }));
-  g.add(inner);
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(31, 40),
-    new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.13,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  g.add(disc);
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4;
-    const light = new THREE.Mesh(new THREE.SphereGeometry(1.7, 8, 8),
-      new THREE.MeshBasicMaterial({ color }));
-    light.position.set(Math.cos(a) * 38, Math.sin(a) * 38, 0);
-    g.add(light);
-  }
-  const gateLight = new THREE.PointLight(color, 2600, 320, 1.8);
-  g.add(gateLight);
-  g.userData = { ring, inner, disc };
-  return g;
-}
 
 // ------------------------------------------------------------ planet ----
 export function buildPlanetScene(env) {
@@ -686,12 +657,7 @@ export function buildPlanetScene(env) {
       boats++;
     }
   }
-  // Ascent gate high above the far side.
-  const gate = buildGate(0xfacc15);
-  gate.position.set(WORLD.ascentGate.x, WORLD.ascentGate.y, WORLD.ascentGate.z);
-  scene.add(gate);
-
-  scene.userData = { clouds, gate, ocean, beacon, sunLight, convoy, rays, rayCount: rayAnchors.length,
+  scene.userData = { clouds, ocean, beacon, sunLight, convoy, rays, rayCount: rayAnchors.length,
     treeSpots, trunkMesh, canopyMesh, canopy2Mesh, impostorMesh,
     bushSpots, bushMesh, cactusSpots, cactusMesh, cactusArmMesh, rockSpots, rockMesh };
   return scene;

@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>Starfighter: Guardians of Verdania 🚀</title>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js?v=3.4.0" } }
+{ "imports": { "three": "./vendor/three.module.min.js?v=3.5.0" } }
 </script>
 <style>
   /* Safe-area insets: nothing interactive may hide under the notch or the
@@ -187,7 +187,7 @@
   .marker .hpbar > div { height: 100%; background: #f87171; }
   #damageVignette { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0;
     background: radial-gradient(ellipse at center, transparent 52%, rgba(220,38,38,.55) 100%); }
-  #fade { position: fixed; inset: 0; z-index: 25; pointer-events: none; opacity: 0; background: #eaf6ff; }
+  #fade { position: fixed; inset: 0; z-index: 25; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 55%, #ffffff 0%, #eaf6ff 55%, #bcd9f5 100%); }
 
   /* ---------- touch controls ---------- */
   #controls { position: fixed; inset: 0; z-index: 12; pointer-events: none; touch-action: none; }
@@ -324,7 +324,7 @@
     <div id="objectiveDetail"></div>
     <div id="coreLine"></div>
     <div class="mission-actions">
-      <span id="missionVersion">Version 3.4.0</span>
+      <span id="missionVersion">Version 3.5.0</span>
       <button id="missionPauseBtn">❚❚ Pause</button>
       <button id="missionCloseBtn">Close</button>
     </div>
@@ -448,7 +448,7 @@
         <button id="pauseSettingsBtn" class="ghost">⚙ Settings</button>
         <button id="quitBtn" class="ghost">⌂ Main menu</button>
       </div>
-      <div id="pauseVersion">Version 3.4.0</div>
+      <div id="pauseVersion">Version 3.5.0</div>
     </div>
   </div>
 </section>
@@ -516,8 +516,8 @@
 
 <div id="hyperspaceOverlay" hidden><div class="hs-streaks"></div>
   <div class="hs-text">HYPERSPACE<br />VERDANIA</div></div>
-<div id="version">Version 3.4.0</div>
+<div id="version">Version 3.5.0</div>
 
-<script type="module" src="./src/main.js?v=3.4.0"></script>
+<script type="module" src="./src/main.js?v=3.5.0"></script>
 </body>
 </html>

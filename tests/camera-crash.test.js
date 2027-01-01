@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {
   CHASE, wrapAngle, deadzoneAngleStep, headingBasis,
   createChaseCamera, snapChaseCamera, chaseCameraStep,
-} from '../src/sim/camera.js?v=3.4.0';
+} from '../src/sim/camera.js?v=3.5.0';
 import {
   createSim, stepSim, jumpToPhase, terrainImpact, surfaceHeight,
-} from '../src/sim/sim.js?v=3.4.0';
+} from '../src/sim/sim.js?v=3.5.0';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
 function run(sim, input, seconds) {
@@ -85,8 +85,10 @@ test('crash: diving into the ground destroys the ship and ends the game', () => 
   const sim = createSim();
   jumpToPhase(sim, 2);
   sim.events.length = 0;
+  // Empty spot: (240,-420) is the siphon tower — hull collision
+  // (v3.4.1) now bounces the ship off it before the ground.
   Object.assign(sim.player, {
-    x: 240, z: -420, y: surfaceHeight(240, -420) + 60,
+    x: -600, z: -420, y: surfaceHeight(-600, -420) + 60,
     pitch: -1.0, yaw: 0, throttle: 1, speed: 120,
   });
   run(sim, { ...idle, steerY: -1 }, 1.5); // held dive (release auto-levels)

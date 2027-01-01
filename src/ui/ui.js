@@ -1,8 +1,8 @@
 // DOM UI: menu, settings, pause, end screens, HUD, markers and radar.
 // Actions are injected from main.js so this module never imports the engine.
-import { currentMission, objectiveTarget, labelOf } from '../sim/sim.js?v=3.4.0';
-import { PLAYER, STORY, UPGRADES } from '../content/config.js?v=3.4.0';
-import { ATTITUDE, attitudeGeometry, headingText } from './attitude.js?v=3.4.0';
+import { currentMission, objectiveTarget, labelOf } from '../sim/sim.js?v=3.5.0';
+import { PLAYER, STORY, UPGRADES } from '../content/config.js?v=3.5.0';
+import { ATTITUDE, attitudeGeometry, headingText } from './attitude.js?v=3.5.0';
 
 const elCache = new Map();
 const $ = (id) => {

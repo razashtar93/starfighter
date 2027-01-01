@@ -1,7 +1,7 @@
 // Starfighter: Guardians of Verdania — content and tuning as data.
 // Player-facing text is English (Raz's choice for this game, 2026-12-24);
 // development material is English too.
-export const VERSION = '3.4.0';
+export const VERSION = '3.5.0';
 
 // Remote telemetry (opt-in, anonymous; PRIVACY.md + telemetry/README.md).
 // Empty endpoint = server not deployed yet: client fully disabled, no
@@ -82,8 +82,8 @@ export const MISSIONS = [
     ] },
   { id: 'descend', zone: 'space',  title: 'Descent into Fire', detail: 'Gorgak interceptors guard the descent. Clear them, then fly down to Verdania.',
     // v3.2.2: transition chapters were empty (bot: 5.7s / 18.6s of
-    // pure gate flight). Interceptor patrols in two waves; the gate
-    // only opens once the patrol is cleared.
+    // pure flight). Interceptor patrols guard the way; atmosphere
+    // entry/exit opens only once the patrol is cleared.
     waves: [
       ['drone', 'drone', 'drone', 'drone', 'drone', 'fighter', 'fighter'],
       ['fighter', 'fighter', 'fighter', 'fighter', 'brute'],
@@ -105,10 +105,15 @@ export const WORLD = {
   spaceBound: 980,          // soft sphere radius in the space sector
   planetSize: 2800,         // terrain is planetSize x planetSize
   planetCeiling: 460,
-  descentGate: { x: 0, y: 30, z: -330 },
-  ascentGate: { x: 0, y: 300, z: -980 },
+  // Verdania in the space scene (scenes.js renders it there): fly to
+  // the planet itself, no portal. Entry triggers inside the
+  // atmosphere shell; exit triggers at climb altitude (v3.5.0).
+  planetCenter: { x: -140, y: -880, z: -420 },
+  planetRadius: 560,
+  atmosphereEntryRadius: 665,
+  entryPoint: { x: -140, y: -215, z: -420 },
+  exitAltitude: 452,
   bossSpawn: { x: 0, y: 130, z: 560 },
-  gateRadius: 52,
 };
 
 // Atmosphere-only flight effects (v3.3.0, Raz): a vapor cone needs air,

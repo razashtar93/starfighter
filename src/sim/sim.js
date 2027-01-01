@@ -1,11 +1,14 @@
-// Pure simulation: GTA-plane flight, lasers, energy ball, drones, missions.
-// No DOM, no Three.js — unit-testable in Node. Renderer only reads this.
-import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from '../content/config.js?v=3.4.0';
-import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.4.0';
-import { enemyFire } from './enemy-fire.js?v=3.4.0';
-import { damageAsteroid, stepAsteroids, laserVsAsteroids } from './asteroids.js?v=3.4.0';
-export { damageAsteroid, ROCK_FRAGMENT_CAP } from './asteroids.js?v=3.4.0';
-export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.4.0';
+// Pure simulation: flight, weapons, drones, missions. No DOM/Three.
+import { PLAYER, ENEMIES, MISSIONS, WORLD, UPGRADES, terrainHeight, asteroidField } from '../content/config.js?v=3.5.0';
+import { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.5.0';
+import { enemyFire } from './enemy-fire.js?v=3.5.0';
+import { damageAsteroid, stepAsteroids, laserVsAsteroids } from './asteroids.js?v=3.5.0';
+import { stepShipCollisions } from './collision.js?v=3.5.0';
+import { createTransition, transitionTrigger, startTransition, stepTransition } from './transition.js?v=3.5.0';
+export { transitionWhiteout, TRANSITION } from './transition.js?v=3.5.0';
+export { COLLISION, segmentSphereEntry, ramDamage } from './collision.js?v=3.5.0';
+export { damageAsteroid, ROCK_FRAGMENT_CAP } from './asteroids.js?v=3.5.0';
+export { CRASH, surfaceHeight, terrainImpact } from './terrain.js?v=3.5.0';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -89,7 +92,7 @@ export function createSim(upgrades = emptyUpgrades()) {
       shieldDelay: 0, laserCd: 0, hurtFlash: 0, shieldFlash: 0,
       // Energy ball state machine: idle -> charging -> charged -> cooldown.
       ballState: 'idle', ballCharge: 0, ballHold: 0, ballCd: 0, ballWarned: false,
-      scrapeCd: 0, asteroidCd: 0,
+      scrapeCd: 0, asteroidCd: 0, ramCd: 0,
     },
     stats: statsForUpgrades(upgrades),
     drones: Array.from({ length: 6 }, (_, i) => ({
@@ -105,6 +108,7 @@ export function createSim(upgrades = emptyUpgrades()) {
     asteroids: asteroidField(),
     rockFragments: [], // destructible-asteroid debris (v3.3.0), capped
     lockId: null,
+    transition: createTransition(),
     events: [],
     banner: null,
   };
@@ -112,17 +116,15 @@ export function createSim(upgrades = emptyUpgrades()) {
   return sim;
 }
 
-export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.4.0';
-import { currentMission } from './missions.js?v=3.4.0';
+export { currentMission, objectiveTarget, labelOf } from './missions.js?v=3.5.0';
+import { currentMission } from './missions.js?v=3.5.0';
 
 function setBanner(sim, title, detail) {
   sim.banner = { title, detail, until: sim.time + 4.2 };
   sim.events.push({ type: 'banner', title, detail });
 }
 
-// Wave missions: chapter 1 wave 1 sits in the belt; every other wave
-// (including the v3.2.2 interceptor patrols in chapters 2 and 4)
-// warps in ahead of the ship.
+// Wave missions: ch.1 wave 1 sits in the belt; other waves warp in ahead.
 function spawnWave(sim, mission, wave) {
   const kinds = mission.waves[wave - 1] || [];
   if (wave === 1 && mission.id === 'drones') {
@@ -145,7 +147,7 @@ function spawnWave(sim, mission, wave) {
   });
 }
 
-function startPhase(sim, index, silent = false) {
+function startPhase(sim, index, silent = false, deferBriefing = false) {
   sim.phaseIndex = index;
   const mission = MISSIONS[index];
   if (!mission) return;
@@ -171,12 +173,14 @@ function startPhase(sim, index, silent = false) {
   if (!silent) {
     setBanner(sim, mission.title, mission.detail);
     sim.events.push({ type: 'objective' });
-    sim.events.push({ type: 'comms', key: 'missionStart', mission: mission.id });
-    sim.events.push({ type: 'briefing', mission: mission.id });
+    if (!deferBriefing) {
+      sim.events.push({ type: 'comms', key: 'missionStart', mission: mission.id });
+      sim.events.push({ type: 'briefing', mission: mission.id });
+    }
   }
 }
 
-function advancePhase(sim) {
+function advancePhase(sim, deferBriefing = false) {
   const done = currentMission(sim);
   sim.events.push({ type: 'comms', key: 'objectiveComplete', mission: done.id });
   if (sim.phaseIndex < MISSIONS.length - 1) {
@@ -189,22 +193,18 @@ function advancePhase(sim) {
     sim.events.push({ type: 'victory' });
     return;
   }
-  startPhase(sim, sim.phaseIndex + 1);
+  startPhase(sim, sim.phaseIndex + 1, false, deferBriefing);
 }
 
-// Zone transition: reposition the ship and clear projectiles. The renderer
-// fades the screen; the sim swaps instantly at the fade midpoint.
+// Zone swap at cloud-whiteout peak: reposition, keep heading/speed.
 export function transitionZone(sim, zone) {
   sim.zone = zone;
   sim.lasers.length = 0; sim.bolts.length = 0; sim.balls.length = 0;
   sim.lockId = null;
   const p = sim.player;
-  if (zone === 'planet') {
-    p.x = 0; p.y = 210; p.z = 980; p.yaw = 0; p.pitch = -0.08;
-  } else {
-    p.x = 0; p.y = 60; p.z = 330; p.yaw = 0; p.pitch = 0;
-  }
-  p.speed = speedForThrottle(p.throttle, sim.stats.maxSpeed);
+  if (zone === 'planet') { p.x = 0; p.y = 300; p.z = 980; }
+  else { p.x = 0; p.y = 60; p.z = 330; }
+  // yaw/pitch/throttle/speed carry through: controls never reset.
   sim.events.push({ type: 'zone', zone });
 }
 
@@ -244,7 +244,7 @@ function crashIntoTerrain(sim, hit) {
 function damageEnemy(sim, e, amount, source = 'laser') {
   if (!e.alive) return;
   // Capital ship shield shrugs off lasers; energy ball drops it.
-  if ((e.kind === 'boss' || e.kind === 'tower' || e.kind === 'crescent') && e.shieldUp && source === 'laser') {
+  if ((e.kind === 'boss' || e.kind === 'tower' || e.kind === 'crescent') && e.shieldUp && (source === 'laser' || source === 'ram')) {
     amount *= 0.08;
     sim.events.push({ type: 'shieldHit', x: e.x, y: e.y, z: e.z, enemyId: e.id });
   }
@@ -288,10 +288,9 @@ function checkPhaseComplete(sim) {
       sim.events.push({ type: 'objective' });
     } else if (mission.id === 'drones') advancePhase(sim);
     else {
-      // Patrol cleared: the gate is open now (chapters 2 and 4).
       setBanner(sim, 'Patrol cleared',
-        mission.id === 'descend' ? 'Descent gate open. Take her down, Rio.'
-          : 'Ascent gate open. Climb to orbit, Rio.');
+        mission.id === 'descend' ? 'Fly to Verdania. Take her down through the clouds, Rio.'
+          : 'Climb through the clouds to orbit, Rio.');
       sim.events.push({ type: 'objective' });
     }
   } else if (mission.id === 'planet' && !alive) advancePhase(sim);
@@ -331,8 +330,7 @@ function fireLasers(sim) {
   const right = { x: Math.cos(p.yaw), y: 0, z: -Math.sin(p.yaw) };
   const target = lockedEnemy(sim);
   for (const side of (sim.stats.laserCount >= 3 ? [-1, 0, 1] : [-1, 1])) {
-    // Intake cannons: wide at the front intakes (nacelles x=+-11.3),
-    // not the old +-4.2 hull-center origin that read as mid-ship.
+    // Intake cannons at the nacelles (x=+-11.3), not hull center.
     const ox = p.x + right.x * 8.5 * side + fwd.x * 10;
     const oy = p.y - 0.7 + fwd.y * 10;
     const oz = p.z + right.z * 8.5 * side + fwd.z * 10;
@@ -356,7 +354,6 @@ function fireLasers(sim) {
   sim.events.push({ type: 'laser' });
 }
 
-// Magnetic energy ball: press charge, press release, safe discharge.
 export function pressBall(sim) {
   const p = sim.player;
   if (sim.over) return false;
@@ -445,7 +442,6 @@ function ballImpact(sim, ball) {
   sim.bolts = sim.bolts.filter((b) => dist3(ball, b) > sim.stats.ballBlastRadius);
 }
 
-// Arrowhead flock: spearhead ahead in cruise, scatter in battle.
 export function droneFormationSlot(sim, d) {
   const p = sim.player;
   const fwd = forwardOf(p.yaw, p.pitch);
@@ -698,6 +694,9 @@ export function stepSim(sim, input, dt) {
     enemyFire(sim, e, dt);
   }
 
+  // Hull collision vs every alive enemy — no flying inside (Raz).
+  stepShipCollisions(sim, prevPos, dt, { damagePlayer, damageEnemy });
+
   for (const l of sim.lasers) {
     l.life -= dt;
     l.x += l.vx * dt; l.y += l.vy * dt; l.z += l.vz * dt;
@@ -748,19 +747,19 @@ export function stepSim(sim, input, dt) {
   compactAlive(sim.bolts);
 
   if (!sim.over && !sim.freeFlight) {
-    const mission = currentMission(sim);
-    const patrolAlive = sim.enemies.some((e) => e.alive);
-    if (mission.id === 'descend' && !patrolAlive && dist3(p, WORLD.descentGate) < WORLD.gateRadius) {
-      transitionZone(sim, 'planet');
-      advancePhase(sim);
-    } else if (mission.id === 'ascend' && !patrolAlive && dist3(p, WORLD.ascentGate) < WORLD.gateRadius) {
-      transitionZone(sim, 'space');
-      advancePhase(sim);
-    }
+    const kind = transitionTrigger(sim, currentMission(sim).id);
+    if (kind) startTransition(sim, kind);
+    stepTransition(sim, dt, {
+      swap: (s, zone) => { transitionZone(s, zone); advancePhase(s, true); },
+      complete: (s) => {
+        const m = currentMission(s);
+        s.events.push({ type: 'comms', key: 'missionStart', mission: m.id });
+        s.events.push({ type: 'briefing', mission: m.id });
+      },
+    });
   }
 }
 
-// Dev-mode / test jumps. Keeps the mission chain consistent.
 // Spend Core Energy on an upgrade; returns true if applied.
 export function applyUpgrade(sim, id) {
   const def = UPGRADES.find((u) => u.id === id);
@@ -784,6 +783,7 @@ export function jumpToPhase(sim, index) {
   sim.over = null;
   sim.freeFlight = false;
   sim.enemies = [];
+  sim.transition = createTransition();
   if (sim.zone !== mission.zone) transitionZone(sim, mission.zone);
   startPhase(sim, index);
 }

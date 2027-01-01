@@ -222,8 +222,8 @@ await send('Emulation.setDeviceMetricsOverride',
   { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url: `${baseUrl}?qa=keyboard-${Date.now()}` });
 check('page booted', await waitFor('boot', '!!window.__starfighter', 30000));
-check('version 3.4.0 on menu', await evaluate(
-  `document.getElementById('version').textContent.includes('3.4.0') &&
+check('version 3.5.0 on menu', await evaluate(
+  `document.getElementById('version').textContent.includes('3.5.0') &&
    !document.getElementById('version').hidden`));
 check('launch unlocks after prewarm', await waitFor('prewarm',
   `!document.getElementById('playBtn').disabled`, 120000));

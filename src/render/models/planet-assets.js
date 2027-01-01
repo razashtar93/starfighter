@@ -1,8 +1,8 @@
 // Planet dressing with real models (alien trees, settler base), applied
 // once during prewarm so the first descent has no construction spike.
 import * as THREE from 'three';
-import { makeModel, instancedPart } from './assets.js?v=3.4.0';
-import { terrainHeight } from '../../content/config.js?v=3.4.0';
+import { makeModel, instancedPart } from './assets.js?v=3.5.0';
+import { terrainHeight } from '../../content/config.js?v=3.5.0';
 
 export function applyPlanetAssets(planetScene) {
   const u = planetScene.userData;

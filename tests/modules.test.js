@@ -12,7 +12,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const SRC = [
   'main.js', 'app/state.js', 'content/config.js',
   'sim/sim.js', 'sim/missions.js', 'sim/enemy-fire.js', 'sim/asteroids.js',
-  'sim/terrain.js', 'sim/camera.js', 'sim/perf.js',
+  'sim/terrain.js', 'sim/camera.js', 'sim/perf.js', 'sim/collision.js', 'sim/transition.js',
   'render/world.js', 'render/scenes.js', 'render/effects.js',
   'render/sky-fx.js', 'render/gfx.js',
   'render/models/assets.js', 'render/models/procedural.js',

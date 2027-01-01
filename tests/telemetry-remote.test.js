@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import {
   createTelemetryClient, deviceClassOf, CONSENT_KEY,
   MIN_SEND_INTERVAL_MS, MAX_SENDS_PER_SESSION, MAX_PAYLOAD_BYTES,
-} from '../src/observability/telemetry-client.js?v=3.4.0';
+} from '../src/observability/telemetry-client.js?v=3.5.0';
 import { validatePayload } from '../telemetry/server/src/validate.js';
 import { evaluateThresholds, THRESHOLDS } from '../telemetry/tools/alerts.mjs';
 import worker from '../telemetry/server/src/index.js';

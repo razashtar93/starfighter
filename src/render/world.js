@@ -1,20 +1,17 @@
-// Three.js rendering: owns the renderer/camera, syncs meshes to the sim
-// every frame (ship, Arrowheads, enemies, projectiles, particles, FX
-// pools), LOD assignment and quality tiers. Reads the sim, never mutates
-// it. Static scenery is built in scenes.js, fallback hulls in
-// procedural.js, dressed capital models in enemy-models.js.
+// Three.js rendering: renderer/camera, per-frame mesh sync, LOD, quality.
+// Reads the sim, never mutates it. Scenery: scenes.js; hulls: models/.
 import * as THREE from 'three';
-import { terrainHeight, hash2, LOD, lodLevel } from '../content/config.js?v=3.4.0';
-import { textures, envTexture, createPostFX, gfxTime, sunDirection } from './gfx.js?v=3.4.0';
-import { loadModels, makeModel, instancedPart, modelReady, loadedModelCount, modelSource } from './models/assets.js?v=3.4.0';
-import { buildPlayerShip, buildDrone, buildFighter, buildTurret, buildBoss, applyEngineAnchors, ENGINE_ANCHORS_REAL, animateEngineFx } from './models/procedural.js?v=3.4.0';
-import { buildSpaceScene, buildPlanetScene, syncRockFragments } from './scenes.js?v=3.4.0';
-import { buildSiphonTower, buildCrescent, buildCapitalShip } from './models/enemy-models.js?v=3.4.0';
-import { createFx } from './effects.js?v=3.4.0';
-import { createChaseCamera, snapChaseCamera, chaseCameraStep, shipEuler, boltQuaternion } from '../sim/camera.js?v=3.4.0';
-import { runPrewarmSteps } from '../sim/perf.js?v=3.4.0';
-import { applyPlanetAssets } from './models/planet-assets.js?v=3.4.0';
-import { createAtmosphereFx, createMenuFill } from './sky-fx.js?v=3.4.0';
+import { terrainHeight, hash2, LOD, lodLevel } from '../content/config.js?v=3.5.0';
+import { textures, envTexture, createPostFX, gfxTime, sunDirection } from './gfx.js?v=3.5.0';
+import { loadModels, makeModel, instancedPart, modelReady, loadedModelCount, modelSource } from './models/assets.js?v=3.5.0';
+import { buildPlayerShip, buildDrone, buildFighter, buildTurret, buildBoss, applyEngineAnchors, ENGINE_ANCHORS_REAL, animateEngineFx } from './models/procedural.js?v=3.5.0';
+import { buildSpaceScene, buildPlanetScene, syncRockFragments } from './scenes.js?v=3.5.0';
+import { buildSiphonTower, buildCrescent, buildCapitalShip } from './models/enemy-models.js?v=3.5.0';
+import { createFx } from './effects.js?v=3.5.0';
+import { createChaseCamera, snapChaseCamera, chaseCameraStep, shipEuler, boltQuaternion } from '../sim/camera.js?v=3.5.0';
+import { runPrewarmSteps } from '../sim/perf.js?v=3.5.0';
+import { applyPlanetAssets } from './models/planet-assets.js?v=3.5.0';
+import { createAtmosphereFx, createMenuFill } from './sky-fx.js?v=3.5.0';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
@@ -426,6 +423,10 @@ export function createWorld(canvas) {
       } else if (ev.type === 'groundHit') {
         emit(sparks, ev.x, ev.y + 2, ev.z, 16, 30, [1, 0.75, 0.35], [0.6, 0.3, 0.1], 0.6, 3.4, 0.9, 4, 9);
         emit(smokeSys, ev.x, ev.y + 3, ev.z, 8, 12, [0.4, 0.36, 0.3], [0.2, 0.18, 0.16], 1.4, 6, 0.4, 10, 7);
+      } else if (ev.type === 'shipCollision') { // pooled sparks/smoke + shake
+        burst(ev.x, ev.y, ev.z, 26, 62, [1, 0.82, 0.42], [1, 0.36, 0.08], 0.6);
+        emit(smokeSys, ev.x, ev.y, ev.z, 10, 20, [0.42, 0.38, 0.34], [0.2, 0.18, 0.16], 1.2, 6, 0.45, 9, 6);
+        shake = Math.max(shake, 0.9);
       } else if (ev.type === 'playerHit' || ev.type === 'crash') {
         shake = Math.max(shake, ev.fatal ? 1.2 : 0.65);
         if (ev.type === 'playerHit' && !ev.shielded) {
@@ -450,7 +451,6 @@ export function createWorld(canvas) {
     droneMeshes.forEach((m) => { m.visible = false; }); chargeBall.visible = false;
     spaceScene.userData.planet.rotation.y = t * 0.004;
     spaceScene.userData.cloudShell.rotation.y = t * 0.0055;
-    spaceScene.userData.gate.userData.inner.rotation.z = t * 0.5;
     const a = t * 0.16;
     camera.position.set(p.x + Math.sin(a) * 40, p.y + 15 + Math.sin(t * 0.3) * 4, p.z + Math.cos(a) * 40);
     camera.lookAt(p.x, p.y - 16, p.z - 6);
@@ -603,13 +603,10 @@ export function createWorld(canvas) {
       u.planet.rotation.y += dt * 0.004;
       u.cloudShell.rotation.y += dt * 0.0055;
       u.moon.rotation.y += dt * 0.002;
-      u.gate.userData.inner.rotation.z += dt * 0.7;
-      u.gate.userData.disc.material.opacity = 0.1 + Math.sin(sim.time * 2.4) * 0.05;
-      u.gate.visible = sim.phaseIndex === 1 || sim.freeFlight;
+      // Atmosphere rim brightens as the ship nears Verdania.
+      if (u.atmosphere) u.atmosphere.material.opacity = 1;
     } else {
       const u = planetScene.userData;
-      u.gate.userData.inner.rotation.z += dt * 0.7;
-      u.gate.visible = sim.phaseIndex === 3 || sim.freeFlight;
       u.beacon.material.opacity = (sim.time % 1.6) < 0.8 ? 1 : 0.15;
       if (u.convoy) {
         const t = (sim.time * 11) % 900;
@@ -707,10 +704,10 @@ export function createWorld(canvas) {
         spaceScene.userData.rocksNear.geometry = rockPart.geometry;
       }
       const texLoader = new THREE.TextureLoader();
-      const rockColor = texLoader.load('assets/textures/rock-color.jpg?v=3.4.0');
+      const rockColor = texLoader.load('assets/textures/rock-color.jpg?v=3.5.0');
       rockColor.colorSpace = THREE.SRGBColorSpace;
       rockColor.wrapS = rockColor.wrapT = THREE.RepeatWrapping;
-      const rockNormal = texLoader.load('assets/textures/rock-normal.jpg?v=3.4.0');
+      const rockNormal = texLoader.load('assets/textures/rock-normal.jpg?v=3.5.0');
       rockNormal.wrapS = rockNormal.wrapT = THREE.RepeatWrapping;
       const rockMat = new THREE.MeshStandardMaterial({
         map: rockColor, normalMap: rockNormal, roughness: 0.96, metalness: 0.05,

@@ -98,8 +98,8 @@ for (let i = 0; i < 60; i++) {
   await sleep(500);
 }
 check('page booted', await evaluate('!!window.__starfighter'));
-check('version 3.4.0 on menu', await evaluate(
-  `document.getElementById('version').textContent.includes('3.4.0')`));
+check('version 3.5.0 on menu', await evaluate(
+  `document.getElementById('version').textContent.includes('3.5.0')`));
 check('consent prompt visible, English opt-in copy', await evaluate(
   `!document.getElementById('telemetryConsentOverlay').hidden &&
    document.getElementById('telemetryConsentTitle').textContent.includes('Help us improve')`));

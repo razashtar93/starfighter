@@ -3,9 +3,9 @@
 // game playable and dressed from the first frame. Pure builders: each
 // returns a THREE.Group and touches no game state.
 import * as THREE from 'three';
-import { textures, canvasTexture, gfxTime } from '../gfx.js?v=3.4.0';
-import { ENGINE_ANCHORS_PROC, ENGINE_ANCHORS_REAL } from '../../content/config.js?v=3.4.0';
-export { ENGINE_ANCHORS_PROC, ENGINE_ANCHORS_REAL } from '../../content/config.js?v=3.4.0';
+import { textures, canvasTexture, gfxTime } from '../gfx.js?v=3.5.0';
+import { ENGINE_ANCHORS_PROC, ENGINE_ANCHORS_REAL } from '../../content/config.js?v=3.5.0';
+export { ENGINE_ANCHORS_PROC, ENGINE_ANCHORS_REAL } from '../../content/config.js?v=3.5.0';
 
 export function glowTexture(inner, outer) {
   return canvasTexture(128, 128, (g) => {

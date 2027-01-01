@@ -1,7 +1,7 @@
 // Mission lookup helpers: current chapter, objective marker target, and
 // enemy display names. Split from sim.js (800-line module cap); sim.js
 // re-exports these so existing imports keep working.
-import { MISSIONS, WORLD } from '../content/config.js?v=3.4.0';
+import { MISSIONS, WORLD } from '../content/config.js?v=3.5.0';
 
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -12,11 +12,15 @@ export function currentMission(sim) {
 export function objectiveTarget(sim) {
   const mission = currentMission(sim);
   if (sim.over) return null;
-  // Gate chapters point at the interceptor patrol first (v3.2.2);
-  // the gate marker appears only once the patrol is cleared.
+  // Patrol first; then the planet itself / the climb (no portal).
   const patrolAlive = sim.enemies.some((e) => e.alive);
-  if (mission.id === 'descend' && !patrolAlive) return { ...WORLD.descentGate, label: 'Descent gate' };
-  if (mission.id === 'ascend' && !patrolAlive) return { ...WORLD.ascentGate, label: 'Ascent gate' };
+  if (mission.id === 'descend' && !patrolAlive) {
+    return { ...WORLD.entryPoint, label: 'Verdania atmosphere' };
+  }
+  if (mission.id === 'ascend' && !patrolAlive) {
+    return { x: sim.player.x, y: WORLD.exitAltitude + 40, z: sim.player.z,
+      label: 'Climb to orbit' };
+  }
   if (mission.id === 'boss') {
     const boss = sim.enemies.find((e) => e.alive && e.kind === 'boss');
     if (boss) return { x: boss.x, y: boss.y, z: boss.z, label: labelOf('boss'), enemyId: boss.id };

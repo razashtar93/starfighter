@@ -1,7 +1,7 @@
 # Starfighter: Guardians of Verdania 🚀
 
 A third-person 3D fighter-spaceship game for the phone browser, with a
-story told in chapters. **Version 3.4.0** (local, unpublished — awaiting Raz's approval; live is 3.3.0. Includes the unpublished 3.3.1 phone fixes plus opt-in remote telemetry, server not deployed yet).
+story told in chapters. **Version 3.5.0** (local, unpublished — awaiting Raz's approval; live is 3.4.0. Adds player-vs-enemy hull collision).
 
 **The story.** Humanity spread across the galaxy; its forces are
 color-coded — the **Blue Watch** guards the colonies, Green is the galactic
@@ -33,9 +33,9 @@ lasers, ball overcharge, shield, engine/Arrowheads), persisted locally.
 down) → 3. Heart of the Fields (shielded siphon tower + crescent cruiser)
 → 4. Return to Orbit → 5. The Devourer (organic mothership boss).
 
-**Version 3.4.0** — shown small in the bottom-left corner of the menu only
+**Version 3.5.0** — shown small in the bottom-left corner of the menu only
 (hidden in play; small inside the mission/pause panels), and
-used as the cache-bust (`?v=3.4.0`) on the entry script, vendor bundles,
+used as the cache-bust (`?v=3.5.0`) on the entry script, vendor bundles,
 every relative module import and every model/texture URL. A test fails if
 any of these disagree. To bump: update the label in `index.html`,
 `VERSION` in `src/content/config.js`, and every `?v=` in `index.html`, `src/**/*.js`
@@ -53,7 +53,7 @@ python3 -m http.server 8000
 
 Then open **http://localhost:8000/** — you should see the
 STARFIGHTER menu with the Blue Arrow orbiting above Verdania, and
-"Version 3.4.0" in the bottom-left corner. (This game lives in its own
+"Version 3.5.0" in the bottom-left corner. (This game lives in its own
 repo, `razashtar93/starfighter`, with `index.html` at the repo root;
 it used to live under `ashtar-blasters/star-fighter/`.)
 
@@ -119,7 +119,11 @@ the end of this section and under "How to change things" below.
 - `src/render/sky-fx.js` — atmosphere effects controller: crepuscular rays +
   vapor cone state/quality gating (cone is planet-only, never space).
 - `src/sim/missions.js` — current chapter, objective marker (patrol first,
-  gate once clear), enemy display names.
+  then Verdania atmosphere / climb to orbit), enemy display names.
+- `src/sim/collision.js` — player-vs-enemy hull collision: swept
+  segment-vs-sphere, push-out separation, ram damage by closing speed.
+- `src/sim/transition.js` — atmosphere entry/exit state machine (no
+  portal): approach, cloud whiteout, scene swap at peak, emerge.
 - `src/ui/attitude.js` — Ladder HUD math: pitch ladder, bank arc, heading
   (cyan/amber, transparent; drawn by `src/ui/ui.js`).
 - `src/sim/camera.js` — pure chase camera: always behind+above the ship
@@ -136,7 +140,7 @@ the end of this section and under "How to change things" below.
   quality tiers, chase camera, HUD projection. Reads the sim, never
   mutates it. (Split from a 2,029-line god file in the v3.0.0 audit.)
 - `src/render/scenes.js` — static zone construction: space sector (asteroid belt,
-  sun/moon, gates) and Verdania surface (terrain, ocean, field patchwork,
+  sun/moon, Verdania planet) and Verdania surface (terrain, ocean, field patchwork,
   settlements, vegetation placement).
 - `src/render/models/procedural.js` — primitive-built fallback hulls (player ship, drone,
   fighter, turret, boss) shown until/unless glTF models load.
@@ -346,7 +350,7 @@ triangles, quality/tier, pixel-ratio cap and post on/off.
 ## Publishing
 
 Static hosting via GitHub Pages from this repo's root:
-`https://razashtar93.github.io/starfighter/?v=3.4.0` (repo
+`https://razashtar93.github.io/starfighter/?v=3.5.0` (repo
 `razashtar93/starfighter`; the `?v=` must match the menu label).
 Publishing needs Raz's approval per push. **Binary assets** (22 `.glb`
 models ≈ 3.4 MB, music `.ogg` ≈ 0.8 MB, 3 texture JPEGs) cannot go through
@@ -356,10 +360,10 @@ one approval card per push batch, so plan for several cards (models first,
 then music/textures, then code), and warn Raz before the first card
 appears. Upload assets before/with the code that references them, enable
 Pages (Settings → Pages → deploy from `main`, root) on first publish, then
-reload the published URL until the menu shows "Version 3.4.0" before
+reload the published URL until the menu shows "Version 3.5.0" before
 asking Raz to test (Pages + phone caches lag).
 
-Version history note: 3.4.0 (local, unpublished) = opt-in anonymous remote telemetry (client + Cloudflare Worker/D1 server + threshold alerts + PRIVACY.md; endpoint empty/disabled until deployed) + keyboard/desktop playtest fixes (visual pitch sign — nose no longer points down in a climb; laser bolts aligned to velocity from the intake cannons instead of sideways stripes; keyboard throttle R/F/Shift/Ctrl actually accumulates; stray E/Space/Enter on story/pause/mission cards no longer queue or re-trigger buttons; Escape closes open panels before pausing; desktop throttle/FIRE overlap) on top of 3.3.1; 3.3.1 (local, unpublished) = phone-GPU shader safety (no reversed smoothstep / unclamped pow in custom shaders — undefined GLSL that can NaN to black on Apple GPUs), crepuscular-ray overdraw budget (12/6/0 shafts by quality, near fade, alpha clamp+discard), smaller vapor cone, menu hero fill light + player ship never frustum-culled (menu parts vanishing on the dark side of the orbit); 3.3.0 = hydraulic-erosion mountains (baked terrain grid, collision = rendered triangles) + crepuscular rays + atmosphere-only vapor cone + destructible asteroids with fragment debris + side-engine thrust fix (glow/flame/nozzle/light on the real nacelles; center trapezoid dormant in normal flight); 3.2.3 = HUD layout D right instrument column (attitude ladder in a small side circle, mission collapsed tap-to-open, version menu-only, throttle clear of mission panel, labels de-stack); 3.2.2 = campaign balance (interceptor patrols in chapters 2/4, boss fire 1.0-1.5s / bolt 6, planet triple-fire staggered, Ladder HUD attitude indicator; measured with qa/balance.mjs bot, tests/balance.test.js); 3.2.1 = iOS zoom lock (Safari ignores
+Version history note: 3.5.0 (local, unpublished) = atmosphere entry/exit prototype (fly to Verdania itself, cloud whiteout masks the scene swap, climb out to orbit; portal rings removed; patrol still guards chapters 2/4) + 3.4.1 hull collision absorbed; 3.4.1 = player-vs-enemy hull collision (swept segment-vs-sphere in src/sim/collision.js, push-out separation, ram damage scaled by closing speed with 1s cooldown, shielded capital hulls shrug off rams; Raz could fly through enemy ships); 3.4.0 (published 2027-01-01) = opt-in anonymous remote telemetry (client + Cloudflare Worker/D1 server + threshold alerts + PRIVACY.md; endpoint empty/disabled until deployed) + keyboard/desktop playtest fixes (visual pitch sign — nose no longer points down in a climb; laser bolts aligned to velocity from the intake cannons instead of sideways stripes; keyboard throttle R/F/Shift/Ctrl actually accumulates; stray E/Space/Enter on story/pause/mission cards no longer queue or re-trigger buttons; Escape closes open panels before pausing; desktop throttle/FIRE overlap) on top of 3.3.1; 3.3.1 (local, unpublished) = phone-GPU shader safety (no reversed smoothstep / unclamped pow in custom shaders — undefined GLSL that can NaN to black on Apple GPUs), crepuscular-ray overdraw budget (12/6/0 shafts by quality, near fade, alpha clamp+discard), smaller vapor cone, menu hero fill light + player ship never frustum-culled (menu parts vanishing on the dark side of the orbit); 3.3.0 = hydraulic-erosion mountains (baked terrain grid, collision = rendered triangles) + crepuscular rays + atmosphere-only vapor cone + destructible asteroids with fragment debris + side-engine thrust fix (glow/flame/nozzle/light on the real nacelles; center trapezoid dormant in normal flight); 3.2.3 = HUD layout D right instrument column (attitude ladder in a small side circle, mission collapsed tap-to-open, version menu-only, throttle clear of mission panel, labels de-stack); 3.2.2 = campaign balance (interceptor patrols in chapters 2/4, boss fire 1.0-1.5s / bolt 6, planet triple-fire staggered, Ladder HUD attitude indicator; measured with qa/balance.mjs bot, tests/balance.test.js); 3.2.1 = iOS zoom lock (Safari ignores
 user-scalable=no; touch-action + gesture/double-tap guards, menus stay
 scrollable) + chapter 1 is four waves (was 7 ships, cleared in seconds,
 so the upgrade screen popped immediately); 3.2.0 = own-repo move + telemetry/autopilot

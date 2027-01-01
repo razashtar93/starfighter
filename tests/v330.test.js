@@ -7,11 +7,11 @@ import {
   VERSION, TERRAIN_GRID, terrainHeight, terrainNodeHeight, terrainErosionAt,
   terrainSlopeAt, biomeAt, asteroidField, vaporConeAmount, atmosphereQuality,
   ATMOSPHERE,
-} from '../src/content/config.js?v=3.4.0';
-import { surfaceHeight, terrainImpact } from '../src/sim/terrain.js?v=3.4.0';
+} from '../src/content/config.js?v=3.5.0';
+import { surfaceHeight, terrainImpact } from '../src/sim/terrain.js?v=3.5.0';
 import { createSim, stepSim, damageAsteroid, ROCK_FRAGMENT_CAP }
-  from '../src/sim/sim.js?v=3.4.0';
-import { ENGINE_ANCHORS_REAL, ENGINE_ANCHORS_PROC } from '../src/content/config.js?v=3.4.0';
+  from '../src/sim/sim.js?v=3.5.0';
+import { ENGINE_ANCHORS_REAL, ENGINE_ANCHORS_PROC } from '../src/content/config.js?v=3.5.0';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const idle = { steerX: 0, steerY: 0, fire: false };

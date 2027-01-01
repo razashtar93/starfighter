@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ATTITUDE, attitudeGeometry, headingDeg, headingText }
-  from '../src/ui/attitude.js?v=3.4.0';
+  from '../src/ui/attitude.js?v=3.5.0';
 
 const rad = (deg) => deg * Math.PI / 180;
 

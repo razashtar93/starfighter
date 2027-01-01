@@ -3,7 +3,7 @@
 // config.js (atmosphereQuality / vaporConeAmount); this module owns
 // the smoothed state and writes uniforms/visibility. The vapor cone
 // needs air: planet zone only, above the speed threshold, never space.
-import { ATMOSPHERE, atmosphereQuality, vaporConeAmount } from '../content/config.js?v=3.4.0';
+import { ATMOSPHERE, atmosphereQuality, vaporConeAmount } from '../content/config.js?v=3.5.0';
 
 export function createAtmosphereFx(ship) {
   let quality = 'auto';
@@ -33,8 +33,11 @@ export function createAtmosphereFx(ship) {
     update(sim, dt) {
       zone = sim.zone;
       const gate = atmosphereQuality(quality, tier);
+      // Vapor/heat shimmer also during atmosphere entry/exit.
+      const inTransition = sim.transition && sim.transition.phase !== 'none';
       const target = gate.vaporCone
-        ? vaporConeAmount(sim.zone, sim.player.speed) : 0;
+        ? Math.max(vaporConeAmount(sim.zone, sim.player.speed),
+            inTransition ? 0.9 : 0) : 0;
       const step = ATMOSPHERE.vaporConeFadeRate * Math.max(0, dt);
       cone += Math.max(-step, Math.min(step, target - cone));
       if (Math.abs(target - cone) < 0.001) cone = target;

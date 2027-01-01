@@ -1,16 +1,16 @@
 // Composition root: wires sim, world, input, audio and UI; runs the loop.
-// Owns screen flow, pause-on-interruption and zone-transition fades.
-import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade } from './sim/sim.js?v=3.4.0';
-import { createWorld } from './render/world.js?v=3.4.0';
-import { initInput, input, clearInput } from './platform/input.js?v=3.4.0';
-import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades, setMissionOpen, isMissionOpen } from './ui/ui.js?v=3.4.0';
-import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './platform/audio.js?v=3.4.0';
-import { state } from './app/state.js?v=3.4.0';
-import { loadSave, saveSave } from './platform/storage.js?v=3.4.0';
-import { PLAYER, VERSION, TELEMETRY } from './content/config.js?v=3.4.0';
-import { createQualityGovernor, governorStep, QUALITY_TIERS } from './sim/perf.js?v=3.4.0';
-import { createTelemetry, exposeTelemetry } from './observability/telemetry.js?v=3.4.0';
-import { createBrowserTelemetryClient, attachTelemetryHooks } from './observability/telemetry-client.js?v=3.4.0';
+// Owns screen flow, pause-on-interruption and atmosphere whiteout.
+import { createSim, stepSim, jumpToPhase, continueFreeFlight, applyUpgrade, transitionWhiteout } from './sim/sim.js?v=3.5.0';
+import { createWorld } from './render/world.js?v=3.5.0';
+import { initInput, input, clearInput } from './platform/input.js?v=3.5.0';
+import { initUi, showScreen, updateHud, showBanner, showEnd, setBestLine, showIntro, showBriefing, showEnding, showComms, commsText, showUpgrades, hideUpgrades, setMissionOpen, isMissionOpen } from './ui/ui.js?v=3.5.0';
+import { initAudio, sfx, startMusic, stopMusic, pauseMusic, resumeMusic, applyMusicSetting } from './platform/audio.js?v=3.5.0';
+import { state } from './app/state.js?v=3.5.0';
+import { loadSave, saveSave } from './platform/storage.js?v=3.5.0';
+import { PLAYER, VERSION, TELEMETRY } from './content/config.js?v=3.5.0';
+import { createQualityGovernor, governorStep, QUALITY_TIERS } from './sim/perf.js?v=3.5.0';
+import { createTelemetry, exposeTelemetry } from './observability/telemetry.js?v=3.5.0';
+import { createBrowserTelemetryClient, attachTelemetryHooks } from './observability/telemetry-client.js?v=3.5.0';
 
 const saved = loadSave();
 state.settings = saved.settings;
@@ -30,8 +30,7 @@ setBestLine(state.progress);
 
 let lastTime = performance.now();
 let menuTime = 0;
-let fade = 0;          // 0..1 white fade for zone transitions
-let fadeDir = 0;
+
 const governor = createQualityGovernor(0); // adaptive auto quality (perf.js)
 const telemetry = createTelemetry(); // observability ring buffer (telemetry.js)
 exposeTelemetry(telemetry); telemetry.setPerfInfo(() => world.perfInfo());
@@ -321,14 +320,11 @@ function handleSimEvents() {
         break;
       case 'explosion': sfx.explosion(ev.big); vibrate(ev.big ? [60, 40, 90] : 35); break;
       case 'playerHit': sfx.playerHit(); vibrate(45); break;
-      case 'crash': sfx.crash(); vibrate([50, 30, 50]); break;
+      case 'crash': case 'shipCollision': sfx.crash(); vibrate([70, 40, 90]); break;
       case 'objective': sfx.objective(); break;
       case 'banner': showBanner(ev.title, ev.detail); break;
-      case 'zone':
-        sfx.gate();
-        fade = 1; fadeDir = -1;
-        world.snapCamera(sim);
-        break;
+      case 'atmosphere': sfx.gate(); vibrate([30, 40, 30]); break;
+      case 'zone': world.snapCamera(sim); break;
       case 'victory':
         remoteTelemetry.flush('victory');
         storyPaused = true;
@@ -380,11 +376,9 @@ function frame(now) {
     remoteTelemetry.tick(now);
   }
 
-  if (fadeDir !== 0) {
-    fade += fadeDir * dt * 1.6;
-    if (fade <= 0) { fade = 0; fadeDir = 0; }
-    document.getElementById('fade').style.opacity = String(fade);
-  }
+  // Cloud whiteout masks the atmosphere scene swap (sim state machine).
+  document.getElementById('fade').style.opacity =
+    String(transitionWhiteout(sim.transition));
 }
 requestAnimationFrame(frame);
 

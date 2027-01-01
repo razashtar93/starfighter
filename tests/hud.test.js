@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { destackMarkers } from '../src/ui/ui.js?v=3.4.0';
+import { destackMarkers } from '../src/ui/ui.js?v=3.5.0';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../src/ui/ui.js', import.meta.url), 'utf8');

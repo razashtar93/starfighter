@@ -4,8 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSim, jumpToPhase, objectiveTarget, currentMission }
-  from '../src/sim/sim.js?v=3.4.0';
-import { ENEMIES, MISSIONS } from '../src/content/config.js?v=3.4.0';
+  from '../src/sim/sim.js?v=3.5.0';
+import { ENEMIES, MISSIONS } from '../src/content/config.js?v=3.5.0';
 import { runChapter } from '../qa/balance.mjs';
 
 test('boss tuning: slower fire, softer bolts (v3.2.2)', () => {
@@ -16,7 +16,7 @@ test('boss tuning: slower fire, softer bolts (v3.2.2)', () => {
   assert.ok(ENEMIES.crescent.fireCd[0] >= 1.6);
 });
 
-test('transition chapters field interceptor patrols, gate locked until clear', () => {
+test('transition chapters field interceptor patrols, entry locked until clear', () => {
   for (const idx of [1, 3]) {
     const mission = MISSIONS[idx];
     assert.ok(mission.waves?.length >= 3, `${mission.id} has patrol waves`);
@@ -24,8 +24,8 @@ test('transition chapters field interceptor patrols, gate locked until clear', (
     const sim = createSim();
     jumpToPhase(sim, idx);
     assert.ok(sim.enemies.some((e) => e.alive), 'patrol on the field');
-    assert.ok(objectiveTarget(sim).enemyId, 'objective is an interceptor, not the gate');
-    // Sitting in the gate does not advance while the patrol lives.
+    assert.ok(objectiveTarget(sim).enemyId, 'objective is an interceptor, not the planet');
+    // Atmosphere entry does not advance while the patrol lives.
     assert.equal(currentMission(sim).id, mission.id);
   }
 });

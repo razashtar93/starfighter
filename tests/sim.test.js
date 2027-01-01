@@ -4,9 +4,9 @@ import {
   createSim, stepSim, jumpToPhase, continueFreeFlight, damagePlayer,
   currentMission, objectiveTarget, lockedEnemy, forwardOf,
   speedForThrottle, turnRadius, pressBall, releaseBall, droneFormationSlot, damageDrone, applyUpgrade, statsForUpgrades,
-} from '../src/sim/sim.js?v=3.4.0';
+} from '../src/sim/sim.js?v=3.5.0';
 import { PLAYER, WORLD, STORY, UPGRADES, MISSIONS, terrainHeight, biomeAt, LOD, lodLevel }
-  from '../src/content/config.js?v=3.4.0';
+  from '../src/content/config.js?v=3.5.0';
 import { runChapter } from '../qa/balance.mjs';
 
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
@@ -246,19 +246,18 @@ test('shield absorbs first, regenerates after a quiet spell, hull death ends gam
   assert.equal(sim.over, 'defeat');
 });
 
-test('mission chain: drones -> descend gate -> planet -> ascend -> boss -> victory', () => {
+test('mission chain: drones -> atmosphere entry -> planet -> exit -> boss -> victory', () => {
   const sim = createSim();
   assert.equal(currentMission(sim).id, 'drones');
   // Chapter 1 is four waves (v3.2.1): clearing one spawns the next.
   clearWaves(sim);
   assert.equal(currentMission(sim).id, 'descend');
-  // v3.2.2: interceptor patrol guards the gate — clear it first.
+  // Interceptor patrol guards the descent — clear it first.
   assert.ok(sim.enemies.some((e) => e.alive), 'descend patrol on the field');
   clearWaves(sim);
   assert.ok(!sim.enemies.some((e) => e.alive), 'descend patrol cleared');
-  sim.player.x = WORLD.descentGate.x; sim.player.y = WORLD.descentGate.y;
-  sim.player.z = WORLD.descentGate.z + 30; sim.player.yaw = 0; sim.player.pitch = 0;
-  run(sim, idle, 1);
+  Object.assign(sim.player, { ...WORLD.entryPoint, yaw: 0, pitch: -0.4 });
+  run(sim, idle, 3.2); // entry whiteout -> swap -> emerge
   assert.equal(sim.zone, 'planet');
   assert.equal(currentMission(sim).id, 'planet');
   assert.ok(sim.enemies.some((e) => e.kind === 'mech'));
@@ -273,9 +272,8 @@ test('mission chain: drones -> descend gate -> planet -> ascend -> boss -> victo
   run(sim, { ...idle, fire: true }, 1);
   assert.equal(currentMission(sim).id, 'ascend');
   clearWaves(sim); // ascent interceptor patrol (v3.2.2)
-  sim.player.x = WORLD.ascentGate.x; sim.player.y = WORLD.ascentGate.y;
-  sim.player.z = WORLD.ascentGate.z + 30; sim.player.yaw = 0; sim.player.pitch = 0;
-  run(sim, idle, 1);
+  sim.player.y = WORLD.exitAltitude + 4; sim.player.pitch = 0.5;
+  run(sim, { ...idle, steerY: 1 }, 3.2); // climb out through clouds
   assert.equal(sim.zone, 'space');
   assert.equal(currentMission(sim).id, 'boss');
   const boss = sim.enemies.find((e) => e.kind === 'boss');
@@ -325,13 +323,13 @@ test('enemies shoot back and bolts can hit the player', () => {
   assert.ok(sawBolt, 'drone fired bolts');
 });
 
-test('objective target points at patrol first, gate once clear (v3.2.2)', () => {
+test('objective target points at patrol first, atmosphere once clear', () => {
   const sim = createSim();
   assert.ok(objectiveTarget(sim).enemyId, 'drones phase targets an enemy');
   jumpToPhase(sim, 1);
   assert.ok(objectiveTarget(sim).enemyId, 'descend targets an interceptor first');
   for (const e of sim.enemies) e.alive = false;
-  assert.equal(objectiveTarget(sim).label, 'Descent gate');
+  assert.equal(objectiveTarget(sim).label, 'Verdania atmosphere');
   jumpToPhase(sim, 4);
   assert.equal(currentMission(sim).id, 'boss');
 });

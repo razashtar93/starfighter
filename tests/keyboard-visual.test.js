@@ -7,8 +7,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { shipEuler, boltQuaternion, headingBasis } from '../src/sim/camera.js?v=3.4.0';
-import { createSim, stepSim } from '../src/sim/sim.js?v=3.4.0';
+import { shipEuler, boltQuaternion, headingBasis } from '../src/sim/camera.js?v=3.5.0';
+import { createSim, stepSim } from '../src/sim/sim.js?v=3.5.0';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const idle = { steerX: 0, steerY: 0, fire: false, ball: false, throttle: null, throttleDelta: 0 };
